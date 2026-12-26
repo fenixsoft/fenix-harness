@@ -2,6 +2,7 @@
 
 <!-- knowledge: capability=codefix-night-quiet-window rev=3
      sources=spec/archive/2026-10-13-evo-codefix-night-quiet-window,spec/archive/2026-10-26-evo-add-night-window-inflight-guard,spec/archive/2026-10-30-evo-add-review-night-defer-snapshot-writeoff -->
+<!-- disputed: since=2026-12-19 fps=6ca597c9 -->
 
 code-fix 批投递入口对「派发时刻落窗」与「窗前派出、预计窗中在飞」两类形态都拒绝把新批送进本地每日静默窗（窗模型为多窗列表，命中任一窗即避让），窗末自动恢复投递，使批次不被启动进已知的上游周期断窗。
 

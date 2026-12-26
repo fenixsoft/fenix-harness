@@ -2,6 +2,7 @@
 
 <!-- knowledge: capability=review-ledger-admission rev=2
      sources=spec/changes/narrow-review-fix-loop -->
+<!-- disputed: since=2026-12-19 fps=6ca597c9 -->
 
 审查发现进入台账 `items.jsonl` 前的准入判别：台账只装有限缺陷集（major+，或 correctness/security 的 minor），其余（info、其他类别的 minor、未知档位）在 upsert 入口直接丢弃只计数。审查提示词按同一规则收窄上报口径（见 [code-review-agent](code-review-agent.md)），入账门是硬保证，提示词收窄省掉注定被丢弃的产出，并使丢弃计数成为审查器口径漂移的信号。
 

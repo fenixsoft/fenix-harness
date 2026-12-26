@@ -288,7 +288,8 @@ def _read_status(proot: Path) -> dict | None:
     path = proot / ARCHITECTURE_DIR / STATUS_FILENAME
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+    # RecursionError：超深嵌套损坏文件属损坏形态，与 JSON 损坏同口径降级
+    except (OSError, ValueError, RecursionError, UnicodeDecodeError):
         return None
     return data if isinstance(data, dict) else None
 
@@ -325,7 +326,8 @@ def _load_arch_json(arch_dir: Path) -> dict | None:
     arch = arch_dir / MAP_DIRNAME / "architecture.json"
     try:
         data = json.loads(arch.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    # RecursionError：深嵌套病态产物属损坏形态，与 JSON 损坏同口径降级
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(data, dict):
         return None

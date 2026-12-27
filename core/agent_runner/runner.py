@@ -2930,17 +2930,17 @@ class AgentRunner:
                         e, provider_name, model_override, idx, chain_len,
                         failed_candidates)
                     raise
+                is_ratelimit = self.classify_ratelimit_error(switch_signal)
+                is_reject = self.classify_unrecognized_model_error(switch_signal)
                 failed_candidates.append({
                     "provider": provider_name, "model": model_override,
-                    "chain_index": idx,
+                    "chain_index": idx, "rejected": is_reject,
                 })
                 # 单 run 内换候选保证（R2）：已试下标本地记账——簿记面 fail-open
                 #（无冷却记账）时选择器不得重复选同一候选烧链。
                 tried_indexes.add(idx)
                 last_exc = e
                 last_error_text = error
-                is_ratelimit = self.classify_ratelimit_error(switch_signal)
-                is_reject = self.classify_unrecognized_model_error(switch_signal)
                 cooldown_fn = getattr(self, "_record_switch_cooldown", None)
                 if is_ratelimit:
                     # 429 限流冷却：独立常量时长（复用 switch 冷却通道，D3）；
@@ -3000,11 +3000,15 @@ class AgentRunner:
                 f"车道 {lane_name}（spec={spec_name}）链上 {chain_len} 个候选全部"
                 f"尝试失败（失败候选: {failed_candidates}）"
             )
-            if reject_hits and failed_candidates:
+            last_rejected = next(
+                (c for c in reversed(failed_candidates) if c.get("rejected")),
+                None)
+            if last_rejected is not None \
+                    and last_rejected["chain_index"] == chain_len - 1:
                 body = annotate_model_chain_unavailable(
                     last_error_text,
-                    failed_candidates[-1]["provider"],
-                    failed_candidates[-1]["model"],
+                    last_rejected["provider"],
+                    last_rejected["model"],
                     reject_hits,
                 )
             else:
@@ -4423,7 +4427,9 @@ class AgentRunner:
                     output, turns, run_session_id, usage_info, run_latency_stats = self._run_agent(
                         prompt, wt_path, sub_run_id, model_override, env_overrides,
                         resume_session_id=self._resumable_session_id(
-                            session_id, session_provider, provider_name, reuse_worktree,
+                            session_id, session_provider, provider_name,
+                            # 原地重试续跑资格独立判定（reuse_worktree 语义是「复用上一 attempt 目录」，attempt 1 新建置 False 不得废弃同 attempt 续跑）
+                            reuse_worktree or transient_retries > 0,
                         ),
                         max_turns=effective_turn_cap,
                         spec_name=spec_name,

@@ -415,6 +415,8 @@ class ConfigLoader:
     TIMEOUT_OVERRIDE_KEYS = TIMEOUT_OVERRIDE_AGENT_TYPES | {"supervision-judge"}
     # agent run 覆盖值下限（秒）：低于此值会截断正常长 run，整条忽略 + ERROR。
     TIMEOUT_OVERRIDE_MIN_SECONDS = 300
+    # run/stuck 秒级阈值可行域上界（约 3.2 年，先例同 TRANSIENT_BACKOFF_SECONDS_MAX）。
+    RUN_TIMEOUT_SECONDS_MAX = 100_000_000
 
     # Valid approve modes
     VALID_APPROVE_MODES = ["manual", "auto"]
@@ -2100,9 +2102,18 @@ class ConfigLoader:
                 # OverflowError——正是上方 list 元素预检（item 5f872daea086 /
                 # b138bd6630ad）已消除的「看似合法加载、生效值带毒」形态在
                 # 字符串路径的残留。空段（"30,,60"）与纯空白串沿 normalize
-                # 既有语义放行（空串 = 关闭原地退避）。
-                for _part in schedule_val.split(","):
-                    _part = _part.strip()
+                # 既有语义放行（空串 = 关闭原地退避）；全空段形态（",,,"，
+                # 含逗号但零有效段）拒绝——normalize 对其整条回退缺省并重新
+                # 启用退避，放行会反转「空串关闭原地退避」的用户意图。
+                _parts = [_part.strip() for _part in schedule_val.split(",")]
+                if schedule_val.strip() and not any(_parts):
+                    raise ValueError(
+                        "agents.transient_backoff_schedule must be "
+                        "comma-separated positive integers within "
+                        "sleep bound (string form parsed like the runtime "
+                        f"normalizer): {schedule_val!r}"
+                    )
+                for _part in _parts:
                     if not _part:
                         continue
                     try:
@@ -4699,11 +4710,12 @@ class ConfigLoader:
             or (isinstance(rt, float) and not math.isfinite(rt))
             or rt <= 0
             or cls._int_exceeds_float_range(rt)
+            or rt > cls.RUN_TIMEOUT_SECONDS_MAX
         ):
             if not _STUCK_FALLBACK_WARNED:
                 _logger.warning(
                     "agents.run_timeout_seconds 缺失、≤0、非有限（.inf/.nan）"
-                    "或超出 float 可表示范围，stuck 阈值按 %ss 回退生效"
+                    "、超出 float 可表示范围或超可行域上界，stuck 阈值按 %ss 回退生效"
                     "（=9000 默认超时 + %ss 宽限）；建议显式配置 run_timeout_seconds",
                     STUCK_FALLBACK_SECONDS,
                     STUCK_GRACE_SECONDS,
@@ -5283,15 +5295,17 @@ class ConfigLoader:
                     )
                 continue
             min_allowed = 1 if key == "supervision-judge" else cls.TIMEOUT_OVERRIDE_MIN_SECONDS
-            if val < min_allowed:
+            if val < min_allowed or val > cls.RUN_TIMEOUT_SECONDS_MAX:
                 dedup_key = (key, repr(val))
                 if dedup_key not in _TIMEOUT_OVERRIDE_INVALID_WARNED:
                     _dedup_warn_add(_TIMEOUT_OVERRIDE_INVALID_WARNED, dedup_key)
                     _logger.error(
-                        "agents.timeout_overrides.%s=%s 低于下限 %ss，" "该键被忽略并回退全局默认",
+                        "agents.timeout_overrides.%s=%s 越界（合法 %s–%s 秒），"
+                        "该键被忽略并回退全局默认",
                         key,
                         val,
                         min_allowed,
+                        cls.RUN_TIMEOUT_SECONDS_MAX,
                     )
                 continue
             # YAML 任意精度整数防御（code-review item 5484fe2ee8e0，与
@@ -5354,11 +5368,12 @@ class ConfigLoader:
             or (isinstance(rt, float) and not math.isfinite(rt))
             or rt <= 0
             or cls._int_exceeds_float_range(rt)
+            or rt > cls.RUN_TIMEOUT_SECONDS_MAX
         ):
             if not _RUN_TIMEOUT_FALLBACK_WARNED:
                 _logger.warning(
                     "agents.run_timeout_seconds 缺失、≤0、非有限（.inf/.nan）"
-                    "或超出 float 可表示范围，run 超时按 %ss 回退生效；"
+                    "、超出 float 可表示范围或超可行域上界，run 超时按 %ss 回退生效；"
                     "建议显式配置合法的 run_timeout_seconds",
                     RUN_TIMEOUT_FALLBACK_SECONDS,
                 )

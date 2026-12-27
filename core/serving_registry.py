@@ -475,12 +475,14 @@ def _group_has_live_members(pgid: int) -> bool:
         entries = pal.proc_pids()
     except OSError:
         return True  # 进程枚举不可用 → 无法证伪，按仍有存活成员（宁保守）
+    stat_readable = 0
     for entry in entries:
         if not entry.isdigit():
             continue
         fields = proc_stat_fields(int(entry))
         if not fields or len(fields) < 3:
             continue  # 读不到/畸形：不计入成员
+        stat_readable += 1
         try:
             if int(fields[2]) != pgid:
                 continue
@@ -488,6 +490,8 @@ def _group_has_live_members(pgid: int) -> bool:
             continue
         if fields[0] != "Z":
             return True
+    if not stat_readable:
+        return True  # 枚举成功但全体 stat 读不到（win32 恒 None）＝无法核实，同 OSError 宁保守
     return False
 
 

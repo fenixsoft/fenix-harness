@@ -29,6 +29,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core import integration_verify as iv
+from tests.helpers import iter_core_py_files
 
 
 # ── 测试基建 ────────────────────────────────────────────────────────────
@@ -726,7 +727,7 @@ class TestIntegrationVerifyDecouplingGuard:
             "core/dashboard/server.py",
         }
         violations = []
-        for p in sorted((repo / "core").rglob("*.py")):
+        for p in sorted(iter_core_py_files(repo / "core")):
             rel = p.relative_to(repo).as_posix()
             if rel in allowed:
                 continue
@@ -752,7 +753,7 @@ class TestIntegrationVerifyDecouplingGuard:
             "core/dashboard/",
         )
         violations = []
-        for p in sorted((repo / "core").rglob("*.py")):
+        for p in sorted(iter_core_py_files(repo / "core")):
             rel = p.relative_to(repo).as_posix()
             if rel.startswith(allowed_prefixes) or rel == "core/integration_verify.py":
                 continue

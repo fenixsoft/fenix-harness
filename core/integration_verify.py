@@ -629,6 +629,9 @@ def merged_round_view(project_root, spec: str, round_no: int) -> "dict | None":
             else:
                 latest[key] = out
         verdicts = list(latest.values()) + unkeyed
+        # 流内无归一合法行时不覆盖（adopt_verdicts 此场景回退 result.json 落账，覆盖空集会与台账分叉）
+        if not verdicts:
+            return record
         record["verdicts"] = verdicts
         total = len(record.get("scenarios") or [])
         record["progress"] = {

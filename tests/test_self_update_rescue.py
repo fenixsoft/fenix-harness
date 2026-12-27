@@ -381,7 +381,7 @@ class TestStopStartUnitsFenixdSweep:
             started.append(service)
 
         monkeypatch.setattr(sh, "windows_service_start", _start)
-        result = sua._default_start_units([], False)
+        result = sua._default_start_units([], False, ["fenix-harness-myproj-a1"])
         assert started == ["fenix-harness-myproj-a1"]
         assert result["errors"] == []
 

@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 
 from core.config import ConfigLoader
+from tests.helpers import iter_core_py_files
 from core.worktree_manager.artifact_paths import (
     ArtifactPathMatcher,
     normalize_artifact_patterns,
@@ -108,11 +109,7 @@ def _dotted_config_reads(path: Path) -> list:
 
 def _scan_targets() -> list:
     targets = [REPO_ROOT / "fenixd.py"]
-    targets.extend(
-        p
-        for p in sorted((REPO_ROOT / "core").rglob("*.py"))
-        if "node_modules" not in p.parts
-    )
+    targets.extend(sorted(iter_core_py_files(REPO_ROOT / "core")))
     return targets
 
 

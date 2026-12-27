@@ -747,6 +747,8 @@ class G2LegacyRegistryMixin:
         # _active_reuse，交全新建树（新遗产的 reuse 认领与清扫豁免保持完整）。
         if not self._pop_legacy_if_current(spec_name, rec):
             return None
+        # 先入活动集再写认领记录（残留清理按 path 在活动集判在飞，反序会在认领空窗被并发收尾误删）。
+        self._active_worktrees.add(str(wt))
         self._active_reuse[spec_name] = {"path": str(wt), "branch": branch}
         return wt, branch
 

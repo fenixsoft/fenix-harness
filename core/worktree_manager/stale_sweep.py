@@ -398,7 +398,9 @@ class G7StaleSweepMixin:
         """
         if not (spec and isinstance(states, dict)):
             return spec
-        parts = branch.rsplit("-", 1)
+        # 分支侧调用方传入带 fenix/ 命名空间的分支名，判别在剥命名空间后的形态上进行
+        front = branch[len("fenix/"):] if branch.startswith("fenix/") else branch
+        parts = front.rsplit("-", 1)
         if (len(parts) != 2 or not parts[1].isdigit()
                 or not parts[0].startswith("verify-")):
             return spec

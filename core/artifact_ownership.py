@@ -115,9 +115,11 @@ _PRODUCTION_VERBS: tuple = (
     "追加",
 )
 
-# 单字产出动词的前缀否定字：「改写/编写/誊写/抄写/读写」为改写既有
-# 内容或读取语义，非产出动词（零误拦取向，design D1）
-_SINGLE_CHAR_VERB_NEGATION_PREFIXES: str = "改编誊抄读"
+# 产出动词的前缀否定字：「改编誊抄读」为改写/读取语义，「不别免未没勿」
+# 为否定语境（「无需写/不写/先不写/别写/免写」等告知性任务行非产出指令）；
+# 「需」有意不入，「需写」是义务形态，其否定由 _VERB_NEGATION_PREFIXES 排除
+_SINGLE_CHAR_VERB_NEGATION_PREFIXES: str = "改编誊抄读不别免未没勿"
+_VERB_NEGATION_PREFIXES: tuple = ("无需",)
 
 # 记录语义上下文词（步骤 3 放行）：产出动词与产物引用之间若出现此类词，
 # 动词的宾语是「记录/说明」类文档而非产物本身，产物引用只是其记录对象
@@ -197,12 +199,12 @@ _CODE_EXT_RE = re.compile(
     r"\.(?:" + "|".join(re.escape(ext[1:]) for ext in _CODE_EXTENSIONS) + r")(?![A-Za-z0-9_])"
 )
 
-# 产出动词匹配（步骤 3）：单字动词以否定回顾排除改写/读取语义前缀
+# 产出动词匹配（步骤 3）：以否定前缀回顾排除改写/读取与否定语境前缀
 _PRODUCTION_VERB_RE = re.compile(
     "|".join(
-        f"(?<![{_SINGLE_CHAR_VERB_NEGATION_PREFIXES}]){re.escape(verb)}"
-        if len(verb) == 1
-        else re.escape(verb)
+        "".join(f"(?<!{p})" for p in _VERB_NEGATION_PREFIXES)
+        + f"(?<![{_SINGLE_CHAR_VERB_NEGATION_PREFIXES}])"
+        + re.escape(verb)
         for verb in _PRODUCTION_VERBS
     )
 )

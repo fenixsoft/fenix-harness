@@ -758,7 +758,8 @@ class H12RegressionRoutesMixin:
         try:
             with path.open("r", encoding="utf-8") as f:
                 data = json.load(f)
-        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        # RecursionError 同 read_result 口径：深嵌套损坏文件递归爆栈
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError, RecursionError):
             self._json({"status": "none"})
             return
         self._json(_localize_regression_fix_result(

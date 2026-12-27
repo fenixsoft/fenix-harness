@@ -6079,10 +6079,23 @@ class CodeFixOrchestrator:
                 # 投递——读侧按「损坏不炸主流程」纪律先判 isinstance(list)
                 # 再拷贝，非列表回退空列表（truthy 垃圾值 warning 留痕；
                 # None/空值静默回退，等价旧 or [] 语义），下次链级写点即以
-                # 空列表覆盖自愈。
+                # 空列表覆盖自愈。元素级再过滤只收 str（先判后收）：非哈希
+                # 脏元素直入选批排除集 set 组装点会 TypeError 中断本轮投递。
                 chain_skipped = prev.get("chain_skipped")
                 if isinstance(chain_skipped, list):
-                    chain_skipped = list(chain_skipped)
+                    kept, bad_elems = [], 0
+                    for elem in chain_skipped:
+                        if isinstance(elem, str):
+                            kept.append(elem)
+                        elif elem:
+                            bad_elems += 1
+                    if bad_elems:
+                        self._log(
+                            "warning",
+                            "code-fix 进度 chain_skipped 元素形态异常（含 "
+                            f"{bad_elems} 个非字符串元素），丢弃后容错",
+                        )
+                    chain_skipped = kept
                 else:
                     if chain_skipped:
                         self._log(
@@ -8948,6 +8961,8 @@ class CodeFixOrchestrator:
                             reason=f"regression_retry_run_failed: {retry_result.error}"[:500],
                             chain_skip_ids=item_ids,
                         )
+                        if getattr(retry_result, "conn_error", False):
+                            self._arm_switch_cooldown(retry_result)
                         return "consumed"
                     attempt_run_ids.append(retry_result.run_id)
                     # ⑤ 回归：映射成功 → 只重跑失败子集（2.1，范围=本轮失败集，

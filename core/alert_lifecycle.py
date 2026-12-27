@@ -476,8 +476,9 @@ def evaluate_alert(
     if kind != "escalation" and not is_spec_attached_signal(alert, backfill):
         return None
     spec_name = alert.get("spec")
-    if not spec_name:
-        return None  # 无 spec 字段：无法关联，保持原状
+    # 查表键须为字符串（防御口径同下方 signal_type 成员判定），脏值跳过
+    if not isinstance(spec_name, str) or not spec_name:
+        return None  # spec 缺失或为不可哈希脏值：无法关联，保持原状
 
     if has_trigger:
         if not _recognized(condition):

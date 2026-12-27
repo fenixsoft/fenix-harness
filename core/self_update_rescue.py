@@ -38,6 +38,7 @@ from typing import Optional
 from core.fs_utils import atomic_write_text
 from core.platform import api as pal
 from core.self_update import (
+    APPLY_LOCK_STALE_S,
     FORM_SOURCE,
     UPDATE_DIR,
     UpdateLock,
@@ -52,7 +53,7 @@ logger = logging.getLogger("fenixd.self_update_rescue")
 # 派生频控与判定阈值
 RESCUE_MIN_INTERVAL_S = 6 * 3600      # 同一轮事故不重复派生
 RESCUE_MAX_PER_DAY = 3                # 每自然日硬顶（跨日重置当日桶，非 24h 滚动窗口）
-RESCUE_STALL_S = 3600                 # running/queued 停滞判定（1h 无推进）
+RESCUE_STALL_S = APPLY_LOCK_STALE_S   # running/queued 停滞判定（2h，同编排孤儿宽限）
 # failed 收口派生白名单（code-review 30219811b439）：仅机械死亡阶段（swap/
 # start/verify-after 失败、未知异常）本地安装可能已实质改动，全权救援 agent
 # 才有活可干；preflight（在飞 run 门拒绝）、download/verify/staging/stop 等
@@ -573,6 +574,17 @@ def maybe_spawn_rescue(*, framework_root=None, status_path=None,
             if skip:
                 logger.info("rescue skipped: %s", skip)
                 return {RESCUE_DISABLE_REASON: skip}
+            # 停滞派生前探测 apply.lock：在飞编排持锁即跳过（failed 收口点快照已呈 failed，不进此门）
+            if isinstance(st, dict) and isinstance(st.get("apply"), dict) \
+                    and st["apply"].get("phase") in ("queued", "running"):
+                probe = UpdateLock(update_dir / "apply.lock",
+                                   APPLY_LOCK_STALE_S)
+                if not probe.acquire():
+                    logger.info("rescue skipped: apply.lock held by "
+                                "in-flight apply orchestration")
+                    return {RESCUE_DISABLE_REASON:
+                            "apply.lock held (in-flight apply orchestration)"}
+                probe.release()
             result = spawn_rescue_agent(root, reason, st, update_dir)
             if result.get("ok") or result.get("task_path"):
                 # 降级路径（dsh 缺失/拉起失败：任务书已落盘未派成）也记

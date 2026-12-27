@@ -21,6 +21,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.state_machine import StateMachine, VERIFY_REDO_COUNT_FIELD
+from tests.helpers import iter_core_py_files
 
 
 CANCEL_ERR = "run 被人工取消：测试原因"
@@ -186,7 +187,7 @@ class CancelFinalizeMarkerContract(unittest.TestCase):
         """
         root = Path(__file__).resolve().parent.parent / "core"
         hits = {}
-        for py in root.rglob("*.py"):
+        for py in iter_core_py_files(root):
             text = py.read_text("utf-8")
             if "hold-state" in text and "人工取消" in text:
                 rel = str(py.relative_to(root.parent))

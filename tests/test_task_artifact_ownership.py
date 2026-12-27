@@ -132,6 +132,18 @@ class TestOwnershipViolationMatrix:
         v = ownership_violations_for_task_line(line, "full")
         assert v == []
 
+    def test_no_violation_negated_production_verb(self):
+        """场景：产出动词处否定语境（告知性任务行）→ 放行；义务形态「需写」仍判违规。"""
+        line = (
+            "- [ ] 3.1 无需写 .fenix/verify-progress/<spec>/report.json"
+            "（该文件由验证链产出）"
+        )
+        assert ownership_violations_for_task_line(line, "full") == []
+        line = "- [ ] 3.2 先不写 .fenix/verify-progress/<spec>/report.json"
+        assert ownership_violations_for_task_line(line, "full") == []
+        line = "- [ ] 3.3 需写 .fenix/verify-progress/<spec>/report.json 供验证链消费"
+        assert len(ownership_violations_for_task_line(line, "full")) == 1
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 5.2 执行车道比对

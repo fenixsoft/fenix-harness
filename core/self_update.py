@@ -1190,7 +1190,9 @@ def detect_plugins_state(profiles_dir=None) -> dict:
         try:
             payload = json.loads(pkg.read_text(encoding="utf-8"))
             deps = payload.get("dependencies") if isinstance(payload, dict) else None
-        except (OSError, ValueError, UnicodeDecodeError):
+        except (OSError, ValueError, UnicodeDecodeError, MemoryError, RecursionError):
+            # RecursionError/MemoryError 非 ValueError 系：深嵌套畸形的
+            # package.json 与其他解析失败同归「无 link: 依赖」，不阻断其余 profile
             deps = None
         if isinstance(deps, dict):
             for _name, ref in deps.items():

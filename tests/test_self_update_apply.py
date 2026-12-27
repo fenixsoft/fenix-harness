@@ -1905,10 +1905,12 @@ class TestWindowsDashboardHosting:
                             lambda unit: ops.append(f"systemd-start:{unit}"))
 
         monkeypatch.setattr(pal, "IS_WINDOWS", True)
-        assert sua._default_stop_units([], True) == {"errors": []}
+        assert sua._default_stop_units([], True) == {
+            "errors": [], "stopped_services": []}
         assert sua._default_start_units([], True) == {"errors": []}
         monkeypatch.setattr(pal, "IS_WINDOWS", False)
-        assert sua._default_stop_units([], True) == {"errors": []}
+        assert sua._default_stop_units([], True) == {
+            "errors": [], "stopped_services": []}
         assert sua._default_start_units([], True) == {"errors": []}
         assert ops == ["sc-stop", "sc-wait-stopped", "sc-start",
                        "systemd-stop:fenix-dashboard.service",

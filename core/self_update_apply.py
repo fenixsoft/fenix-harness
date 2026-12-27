@@ -337,6 +337,7 @@ class ApplyContext:
     # .old-*——cleanup_old_generations 恒保留一代上轮副本，误选会静默降级
     # （code-review d88bbf6b8b80）。
     last_swap_old_dir: Optional[Path] = None
+    last_stopped_win_services: Optional[list] = None
 
     def resolved_status_path(self) -> Path:
         return self.status_path or (self.update_dir / "status.json")
@@ -938,6 +939,7 @@ def _default_stop_units(daemon_roots, dashboard_hosted) -> dict:
     （stop_unit_no_block）——pal.IS_WINDOWS 是平台分支唯一合法替身。
     """
     errors = []
+    stopped_services: list = []
     for proot in daemon_roots:
         try:
             pal.stop(proot)
@@ -977,16 +979,17 @@ def _default_stop_units(daemon_roots, dashboard_hosted) -> dict:
             for name, state in windows_list_services("fenix-harness").items():
                 if state != "RUNNING":
                     continue
+                stopped_services.append(name)
                 try:
                     _svc_stop(name)
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"stop service {name}: {e}")
         except Exception as e:  # noqa: BLE001 — 枚举失败退回既有行为
             errors.append(f"stop fenix-harness-* services: {e}")
-    return {"errors": errors}
+    return {"errors": errors, "stopped_services": stopped_services}
 
 
-def _default_start_units(daemon_roots, dashboard_hosted) -> dict:
+def _default_start_units(daemon_roots, dashboard_hosted, stopped_win_services=None) -> dict:
     """按 stop 逆序起全部 unit：dashboard 先、项目 daemon 后（pal.start 单源）。"""
     errors = []
     if dashboard_hosted:
@@ -1006,20 +1009,15 @@ def _default_start_units(daemon_roots, dashboard_hosted) -> dict:
             pal.start(proot)
         except Exception as e:  # noqa: BLE001
             errors.append(f"start {proot.name}: {e}")
-    # 起面收编（与停面对称）：停面可能停掉了 registry 盲区里的 fenix-harness-*
-    # NSSM 服务——把 STOPPED 状态的 fenix-harness-* 服务全部拉起（枚举取
-    # state= all，本就 RUNNING 的不在集合内；1056 已运行竞态容错）。
-    if pal.IS_WINDOWS:
+    # 起面只拉起停面本轮实际 stop 的 fenix-harness-* 服务（编排前已停的不在集合内不复活）
+    if pal.IS_WINDOWS and stopped_win_services:
         try:
             from core.systemd_hosting import (
                 SystemdHostingError,
-                windows_list_services,
                 windows_service_start as _svc_start,
             )
 
-            for name, state in windows_list_services("fenix-harness").items():
-                if state != "STOPPED":
-                    continue
+            for name in stopped_win_services:
                 try:
                     _svc_start(name)
                 except SystemdHostingError as e:
@@ -1027,7 +1025,7 @@ def _default_start_units(daemon_roots, dashboard_hosted) -> dict:
                         errors.append(f"start service {name}: {e}")
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"start service {name}: {e}")
-        except Exception as e:  # noqa: BLE001 — 枚举失败退回既有行为
+        except Exception as e:  # noqa: BLE001 — 导入失败跳过收编起面
             errors.append(f"start fenix-harness-* services: {e}")
     return {"errors": errors}
 
@@ -1096,6 +1094,7 @@ def swap_in_place(
         stop_result = ctx.stop_units_fn(daemon_roots, dashboard_hosted)
     else:
         stop_result = _default_stop_units(daemon_roots, dashboard_hosted)
+    ctx.last_stopped_win_services = stop_result.get("stopped_services")
     if not daemon_roots and not dashboard_hosted:
         stop_result["note"] = "未服务化场景（无活跃 unit）：跳过停步"
     still = None
@@ -1128,7 +1127,8 @@ def swap_in_place(
             if ctx.start_units_fn is not None:
                 rescue = ctx.start_units_fn(daemon_roots, dashboard_hosted)
             else:
-                rescue = _default_start_units(daemon_roots, dashboard_hosted)
+                rescue = _default_start_units(
+                    daemon_roots, dashboard_hosted, ctx.last_stopped_win_services)
             rescue_errors = rescue.get("errors") or []
         except Exception as e:  # noqa: BLE001 — 尽力而为，不影响失败上抛
             rescue_errors = [str(e)]
@@ -1167,7 +1167,8 @@ def swap_in_place(
             if ctx.start_units_fn is not None:
                 rescue = ctx.start_units_fn(daemon_roots, dashboard_hosted)
             else:
-                rescue = _default_start_units(daemon_roots, dashboard_hosted)
+                rescue = _default_start_units(
+                    daemon_roots, dashboard_hosted, ctx.last_stopped_win_services)
             rescue_errors = rescue.get("errors") or []
         except Exception as e:  # noqa: BLE001 — 尽力而为，不影响失败上抛
             rescue_errors = [str(e)]
@@ -1198,7 +1199,8 @@ def swap_in_place(
             if ctx.start_units_fn is not None:
                 rescue = ctx.start_units_fn(daemon_roots, dashboard_hosted)
             else:
-                rescue = _default_start_units(daemon_roots, dashboard_hosted)
+                rescue = _default_start_units(
+                    daemon_roots, dashboard_hosted, ctx.last_stopped_win_services)
             rescue_errors = rescue.get("errors") or []
         except Exception as ex:  # noqa: BLE001 — 尽力而为，不影响失败上抛
             rescue_errors = [str(ex)]
@@ -1212,7 +1214,8 @@ def swap_in_place(
     if ctx.start_units_fn is not None:
         start_result = ctx.start_units_fn(daemon_roots, dashboard_hosted)
     else:
-        start_result = _default_start_units(daemon_roots, dashboard_hosted)
+        start_result = _default_start_units(daemon_roots, dashboard_hosted,
+                                            ctx.last_stopped_win_services)
     if start_result.get("errors"):
         raise ApplyError(
             "start",
@@ -1280,6 +1283,7 @@ def rollback_swap(
                     else:
                         rb_stop = _default_stop_units(daemon_roots,
                                                       dashboard_hosted)
+                    ctx.last_stopped_win_services = rb_stop.get("stopped_services")
                     stop_errors = rb_stop.get("errors") or []
                 except Exception as e:  # noqa: BLE001 — 尽力而为，摘除仍尝试
                     stop_errors.append(str(e))
@@ -1315,7 +1319,8 @@ def rollback_swap(
         if ctx.start_units_fn is not None:
             result = ctx.start_units_fn(daemon_roots, dashboard_hosted)
         else:
-            result = _default_start_units(daemon_roots, dashboard_hosted)
+            result = _default_start_units(daemon_roots, dashboard_hosted,
+                                          ctx.last_stopped_win_services)
         start_errors = result.get("errors") or []
     except Exception as e:  # noqa: BLE001
         start_errors.append(str(e))

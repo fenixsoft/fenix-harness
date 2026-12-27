@@ -1449,6 +1449,7 @@ class StateParser:
         current_entry = {}
 
         in_comment = False
+        comment_swallowed_heading = None
         for line in content.split("\n"):
             # 跳过 HTML 注释块：块状态机跟踪，进入 <!-- 后跳过直到 --> 的
             # 全部行（注释内的字段行不再被 kv 正则误并入前一条目）；同行
@@ -1458,6 +1459,17 @@ class StateParser:
             if in_comment:
                 if "-->" in line:
                     in_comment = False
+                    if comment_swallowed_heading and logger is not None:
+                        logger.warning(
+                            "state_machine",
+                            f"HTML 注释块内包含形似条目标题的行 "
+                            f"'{comment_swallowed_heading}'——该条目被注释吞并未"
+                            f"进入解析结果，下个写者将把它（含 branch/run 锚点与"
+                            f"预算计数）从 STATE.md 物理删除，请人工核对注释位置",
+                        )
+                    comment_swallowed_heading = None
+                if re.match(r"^\s*###", line):
+                    comment_swallowed_heading = line.strip()
                 continue
             if line.strip().startswith("<!--"):
                 if "-->" not in line:

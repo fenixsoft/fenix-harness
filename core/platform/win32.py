@@ -2522,6 +2522,7 @@ def install_unit(root, env=None) -> dict:
     # 完整配置，remove 反毁完整安装（start 失败由下次 already 分支自愈拉起）。
     nssm_installed = False
     params_sealed = False
+    defects: list = []
     try:
         nssm = _require_nssm()
         proc = subprocess.run(
@@ -2584,12 +2585,12 @@ def install_unit(root, env=None) -> dict:
         if nssm_installed and not params_sealed:
             _nssm_remove_rollback(nssm, name)
         # 失败路径同形附加两键（code-review item 20856db8906d）：此层自检
-        # 未及（_require_nssm/nssm install 失败即抛时服务环境从未注入、
-        # defects 局部未必已绑定），env_defect 恒空列表；userprofile_skip
-        # 取入口缺省注入判定（纠偏复算形态已提前经 _already_installed_finish
-        # 返回，不会落入本分支）。
+        # 未及路径（_require_nssm/nssm install 失败即抛）服务环境从未注入，
+        # defects 保持 try 外预置空列表；start 失败路径自检已及，env_defect
+        # 保留已检出缺陷。userprofile_skip 取入口缺省注入判定（纠偏复算形态
+        # 已提前经 _already_installed_finish 返回，不会落入本分支）。
         return {"ok": False, "error": str(e), "already": False, "unit": name,
-                "env_defect": [], "userprofile_skip": userprofile_skip}
+                "env_defect": defects, "userprofile_skip": userprofile_skip}
     except (subprocess.SubprocessError, OSError) as e:
         if nssm_installed and not params_sealed:
             _nssm_remove_rollback(nssm, name)

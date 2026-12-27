@@ -3187,6 +3187,9 @@ class MainTreeStrayWipSweeper:
                     last_alert_f = float(last_alert_at)
                 except OverflowError:
                     continue
+                # NaN/±inf（json.loads 原生解析 Infinity 字面量）与 first_seen 同口径剔除：±inf 恒判窗内不重告且永不淘汰。
+                if not math.isfinite(last_alert_f):
+                    continue
                 suppressed = item.get("suppressed_count")
                 if isinstance(suppressed, bool) or not isinstance(
                     suppressed, int

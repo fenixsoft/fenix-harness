@@ -593,6 +593,22 @@ def test_hold_without_frozen_not_protected(tmp_path):
     assert kept is False
 
 
+def test_verify_prefix_spec_resolution_fenix_namespaced_branch(tmp_path):
+    """fenix/verify-<spec>-<ts> 分支名直调：消解在剥命名空间后判别。
+
+    分支侧调用方（_gc_merged_branches/_dispose_stale_branch）传入的分支名
+    带 fenix/ 前缀，对全名 rsplit 后 parts[0] 形如 fenix/verify-<spec> 恒不
+    以 verify- 开头，守卫恒早退则 verify- 开头 spec 名的归属改判永不生效。
+    """
+    from core.worktree_manager.stale_sweep import G7StaleSweepMixin
+
+    states = {"verify-spec-x": {"status": "reviewing"}}
+    wm = _mk_sweeper(tmp_path, states)
+    resolved = G7StaleSweepMixin._resolve_verify_prefix_spec(
+        wm, "fenix/verify-spec-x-1719999999", "spec-x", states)
+    assert resolved == "verify-spec-x"
+
+
 def test_arbiter_lane_exempt_from_frozen_kill(tmp_path, monkeypatch):
     """arbiter 车道豁免冻结击杀（2026-11-01 三段实证）。
 

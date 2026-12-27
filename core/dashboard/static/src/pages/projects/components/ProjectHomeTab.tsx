@@ -468,6 +468,10 @@ export default function ProjectHomeTab({
             if (fileKind(seed) !== 'image' && probed) {
               contentCacheRef.current.set(seed, probed);
             }
+          } else if (parent === dir) {
+            // setDir 同值无重跑（根目录级 seed）：持旗将无人消费，同一落定点直接补父目录列表并维持错误
+            setDirData(pd);
+            setError(intl.formatMessage({ id: 'projects.home.pathMissing' }));
           } else {
             seedPathMissingHoldRef.current = true;
             setError(intl.formatMessage({ id: 'projects.home.pathMissing' }));

@@ -203,7 +203,19 @@ class ApiRunner(VerifyRunner):
         import httpx
 
         method = str(step.get("method") or "GET").upper()
-        url = rewrite_origin(str(step.get("url") or ""), self.base_url)
+        raw_url = str(step.get("url") or "")
+        try:
+            url = rewrite_origin(raw_url, self.base_url)
+        except ValueError as e:
+            # urlsplit 对未闭合 '[' 等畸形 URL（如 http://[::1）抛 ValueError，
+            # 归一为本步骤结构化失败（url 记原始值）
+            return {
+                "success": False,
+                "action": "http_request",
+                "method": method,
+                "url": raw_url,
+                "error": f"url 非法（解析失败）: {e}",
+            }
         raw_headers = step.get("headers")
         if raw_headers is not None and not isinstance(raw_headers, dict):
             # 非法 headers（列表/字符串等非对象形态）调 .items() 会抛
@@ -638,7 +650,18 @@ class ApiRunner(VerifyRunner):
         """sse_connect：流式收集窗口内事件列表（SSE 步骤，fast-follow 可降级）。"""
         import httpx
 
-        url = rewrite_origin(str(step.get("url") or ""), self.base_url)
+        raw_url = str(step.get("url") or "")
+        try:
+            url = rewrite_origin(raw_url, self.base_url)
+        except ValueError as e:
+            # 与 http_request 入口同款：畸形 URL 解析失败归一为本步骤
+            # 结构化失败（url 记原始值）
+            return {
+                "success": False,
+                "action": "sse_connect",
+                "url": raw_url,
+                "error": f"url 非法（解析失败）: {e}",
+            }
         try:
             # 区分「键缺失」与「显式 0」：or 兜底会把显式 0（零窗口）静默
             # 改写成缺省 5s；缺省仅在键缺失时生效

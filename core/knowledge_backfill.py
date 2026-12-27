@@ -1833,6 +1833,24 @@ def _missing_batch_pages(
     return missing
 
 
+def _batch_product_files(
+    project_root: Path, batch: list[str], domain_map: dict[str, str]
+) -> set[str]:
+    # 产物取径与 _missing_batch_pages 同构：并入提交候选与脏集基线差集解耦
+    domains_root = Path(project_root) / KNOWLEDGE_DIR / "domains"
+    out: set[str] = set()
+    for cap in batch:
+        domain = _batch_domain_of(domain_map, cap)
+        page = domains_root / domain / f"{cap}.md"
+        if not page.is_file() and domain == "_unassigned":
+            stray = [p for p in domains_root.rglob("*.md")
+                     if p.name == f"{cap}.md" and p.is_file()]
+            page = stray[0] if stray else page
+        if page.is_file():
+            out.add(page.relative_to(project_root).as_posix())
+    return out
+
+
 def _adr_artifacts_snapshot(adr_dir: Path) -> Optional[tuple]:
     """``spec/knowledge/adr/`` 顶层产物快照（文件名 + mtime_ns）。
 
@@ -3101,7 +3119,11 @@ def run_backfill(
                 # 改动一并扫进 backfill 提交，溯源归属失真。
                 dirty_now = _knowledge_dirty_files_or_none(project_root)
                 batch_touched = (
-                    sorted((dirty_now - dirty_baseline) | (carryover_files & dirty_now))
+                    sorted(
+                        (dirty_now - dirty_baseline)
+                        | (carryover_files & dirty_now)
+                        | _batch_product_files(project_root, batch, domain_map)
+                    )
                     if dirty_now is not None
                     else []
                 )
@@ -3355,8 +3377,21 @@ def run_backfill(
                 # 批次口径，code-review 28ef98d99462）；前序失败批次产出经
                 # carryover_files 并入本笔提交，落库保证不变。
                 dirty_now = _knowledge_dirty_files_or_none(project_root)
+                adr_now = _adr_artifacts_snapshot(adr_dir)
+                adr_run_files: set[str] = set()
+                if adr_before is not None and adr_now is not None:
+                    before_mtimes = dict(adr_before)
+                    adr_run_files = {
+                        f"{KNOWLEDGE_DIR}/adr/{name}"
+                        for name, mtime in adr_now
+                        if before_mtimes.get(name) != mtime
+                    }
                 batch_touched = (
-                    sorted((dirty_now - dirty_baseline) | (carryover_files & dirty_now))
+                    sorted(
+                        (dirty_now - dirty_baseline)
+                        | (carryover_files & dirty_now)
+                        | adr_run_files
+                    )
                     if dirty_now is not None
                     else []
                 )

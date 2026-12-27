@@ -2006,6 +2006,14 @@ class TestShardPathsNearMissWarning(unittest.TestCase):
     不改变消费行为（读侧口径保持 fail-显式，2026-09-24 事故防线二）。"""
 
     def setUp(self):
+        # stray-shard 点名走进程级 warn-once memo（_WARN_ONCE_KEYS）；同一
+        # 进程内重复收集执行本类（回归双收集/子集重跑）时首轮已消耗同键，
+        # 预先清键保证每用例独立验证点名行为。
+        from core import code_review as _cr
+
+        _cr._WARN_ONCE_KEYS = {
+            k for k in _cr._WARN_ONCE_KEYS if k[0] != "stray-shard"
+        }
         self.proot = Path(_mkdtemp("cr-stray-"))
         self.crdir = self.proot / ".fenix" / "code-review"
         self.crdir.mkdir(parents=True)

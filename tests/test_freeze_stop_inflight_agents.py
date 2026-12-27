@@ -29,6 +29,7 @@ from core.state_machine import (
     StateMachine,
     FROZEN_FIELD,
 )
+from tests.helpers import iter_core_py_files
 
 
 class FakeLogger:
@@ -370,7 +371,7 @@ def test_cancelled_hold_true_literal_count_unchanged():
     """
     repo = Path(__file__).resolve().parent.parent
     hits = 0
-    for py in (repo / "core").rglob("*.py"):
+    for py in iter_core_py_files(repo / "core"):
         try:
             text = py.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):

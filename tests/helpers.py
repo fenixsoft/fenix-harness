@@ -147,3 +147,22 @@ def utcnow_iso():
 
 def iso_ago(minutes: float) -> str:
     return datetime.fromtimestamp(time.time() - minutes * 60, tz=timezone.utc).isoformat()
+
+
+# core/ 静态守卫扫描的剪除目录：core/dashboard/static/node_modules 是 pnpm
+# 依赖树（3 万+ 目录），rglob 全量遍历在回归负载下会顶穿 10s 单用例硬门；
+# 剪除后判据面不变（依赖树内无本仓产品代码）。
+_PRUNED_SCAN_DIR_NAMES = frozenset({"node_modules"})
+
+
+def iter_core_py_files(root):
+    """枚举 core/ 下产品 Python 文件（os.walk 剪除 node_modules 依赖树）。
+
+    静态守卫类测试（写点计数/守卫正则扫描）的统一枚举入口，替代裸
+    ``rglob("*.py")``；未排序，需要稳定序的调用方自行 sorted()。
+    """
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in _PRUNED_SCAN_DIR_NAMES]
+        for name in filenames:
+            if name.endswith(".py"):
+                yield Path(dirpath) / name

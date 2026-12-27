@@ -1432,9 +1432,18 @@ def _probe_dist_freshness(pipeline, spec_name: str) -> str:
     # dist/index.html 的非 dashboard 项目），会在开跑前被误判滞后并触发
     # run_dist_build 重建。config 通道与本模块派发处 verify.static_scope /
     # verify.deps_mode 同范式：verify.dist_probe=false 显式关闭。
-    if not strict_bool(
-        pipeline._context.config_reader("verify.dist_probe", True), True
-    ):
+    try:
+        dist_probe_enabled = strict_bool(
+            pipeline._context.config_reader("verify.dist_probe", True), True
+        )
+    except Exception as e:  # noqa: BLE001 — 非转换类异常按缺省开启直通收口
+        pipeline._context.logger.warning(
+            "pm_engine",
+            f"dist 新鲜度探针读取 verify.dist_probe 失败（{e}）— "
+            "按缺省开启语义直通处理",
+        )
+        return ""
+    if not dist_probe_enabled:
         return ""  # 显式关闭：同布局异项目不受 Fenix Harness 自验证防线约束
 
     project_root = Path(pipeline._context.project_root)
@@ -1971,7 +1980,12 @@ def _legacy_selfheal_start(
     # start_fallback_valid 预检）
     from core.verify_engine.scenario_static_check import START_FALLBACK_PLACEHOLDER
 
-    start_cmd = str(pipeline._context.config_reader("commands.start", "") or "").strip()
+    try:
+        start_cmd = str(
+            pipeline._context.config_reader("commands.start", "") or ""
+        ).strip()
+    except Exception as e:  # noqa: BLE001 — 非转换类异常按可达性失败收口
+        return False, False, f"验证配置读取失败: {e}"
     if not start_cmd or start_cmd in (START_FALLBACK_PLACEHOLDER,):
         kind_label = "、".join(sorted(kinds))
         # 契约缺失/损坏：产生 verify_contract_missing 信号派发 Administrator 起草

@@ -1226,12 +1226,15 @@ class AdminAutoExecEngine:
             ):
                 return
         marker = f"aging-escalated:{level}"
-        # 去重：已读记录单次遍历（本轮读数即权威——写点唯一为本引擎）
+        # 去重：已读记录单次遍历（本轮读数即权威——写点唯一为本引擎）；
+        # 仅未闭合（handled 假值）的同档留痕抑制重发，人工清账/终态闭合后
+        # 同档条件仍成立时重新武装一轮留痕
         for r in records:
             if (
                 r.get("kind") == DISPOSITION
                 and str(r.get("alert_id") or "") == alert_id
                 and str(r.get("action_taken") or "") == marker
+                and not r.get("handled")
             ):
                 return
         try:

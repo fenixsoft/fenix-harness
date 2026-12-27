@@ -125,6 +125,34 @@ class TestUpsertDedup(unittest.TestCase):
         self.assertNotEqual(items2[item_id]["last_seen_at"], rec["last_seen_at"])
         self.assertEqual(items2[item_id]["first_seen_at"], rec["first_seen_at"])
 
+    def test_read_tolerates_long_int_literal_line(self):
+        """超长整数字面量脏行（int 串转换上限令 json.loads 抛裸 ValueError）
+        沿损坏行同路径容错：不中断整读，回写留痕保留，台账不被坏行锁死。"""
+        import sys
+
+        from core.code_review import items_path, upsert_findings
+
+        getter = getattr(sys, "get_int_max_str_digits", None)
+        if getter is None or getter() == 0:
+            self.skipTest("int 串转换上限不可用/已禁用，超长数字向量不成立")
+        findings = [{
+            "file": "core/a.py", "category": "correctness", "title": "Undefined variable x",
+            "severity": "major", "description": "d", "suggestion": "s", "evidence": "e", "line": 3,
+        }]
+        r1 = upsert_findings(self.repo, findings, "code-review-1", "manual_full")
+        self.assertEqual(r1["inserted"], 1)
+        bad_line = '{"item_id": "ext", "n": ' + "9" * (getter() + 10) + "}"
+        ledger = items_path(self.repo)
+        ledger.write_text(
+            ledger.read_text(encoding="utf-8") + bad_line + "\n", encoding="utf-8"
+        )
+        # 读侧：坏行不中断整读，合法条目照常建索引返回
+        self.assertEqual(len(self._read_items(self.repo)), 1)
+        # 回写路径（corrupted 留痕追加）：坏行原样保留，审查落账不受阻
+        r2 = upsert_findings(self.repo, findings, "code-review-2", "scheduled")
+        self.assertEqual(r2["updated"], 1)
+        self.assertIn(bad_line, ledger.read_text(encoding="utf-8"))
+
     def test_review_kind_and_spec_map(self):
         from core.code_review import fingerprint, upsert_findings
 
@@ -1530,6 +1558,24 @@ class TestReadReviewOutRows(unittest.TestCase):
 
         rows = read_review_out_rows(self.proot, self.run_id)
         self.assertEqual([r["file"] for r in rows], ["a.py"])
+
+    def test_filters_long_int_literal_line(self):
+        """超长整数字面量脏行（int 串转换上限令 json.loads 抛裸 ValueError）
+        沿不可解析行同路径跳过，不中断整轮聚合读取。"""
+        import sys
+
+        getter = getattr(sys, "get_int_max_str_digits", None)
+        if getter is None or getter() == 0:
+            self.skipTest("int 串转换上限不可用/已禁用，超长数字向量不成立")
+        (self.crdir / f"out-{self.run_id}-b1.jsonl").write_text(
+            '{"file": "a.py", "line": ' + "9" * (getter() + 10) + "}\n"
+            + json.dumps({"file": "b.py"}) + "\n",
+            encoding="utf-8",
+        )
+        from core.code_review import read_review_out_rows
+
+        rows = read_review_out_rows(self.proot, self.run_id)
+        self.assertEqual([r["file"] for r in rows], ["b.py"])
 
     def test_main_missing_shard_fallback(self):
         self._shard(1, [{"file": "a.py"}])

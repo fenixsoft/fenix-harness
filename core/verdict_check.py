@@ -1101,7 +1101,11 @@ def exempted_assertions(report: dict) -> List[dict]:
                 continue
             evidence = t.get("evidence")
             if isinstance(evidence, (dict, list)):
-                evidence = json.dumps(evidence, ensure_ascii=False)
+                # 深嵌套 judge 产物可令 dumps 爆栈（RecursionError），同模块助手同口径
+                try:
+                    evidence = json.dumps(evidence, ensure_ascii=False)
+                except (TypeError, ValueError, RecursionError):
+                    evidence = str(evidence)
             rows.append(
                 {
                     "scenario_id": sid,

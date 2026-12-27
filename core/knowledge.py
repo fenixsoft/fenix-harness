@@ -241,6 +241,16 @@ def _marker_body_residue(body: str) -> bool:
     return re.search(r"\S", "".join(mask)) is not None
 
 
+def _real_markers(text: str) -> list:
+    # 剔除示例语境（围栏/行内/缩进代码）命中，单源 knowledge_audit._example_spans
+    from core.knowledge_audit import _example_spans  # noqa: PLC0415
+    spans = _example_spans(text)
+    return [
+        m for m in _MARKER_RE.finditer(text)
+        if not any(s <= m.start() < e for s, e in spans)
+    ]
+
+
 def parse_marker(text: str) -> dict | None:
     """解析能力页 marker（``<!-- knowledge: capability=... rev=... ... -->``）。
 
@@ -250,10 +260,10 @@ def parse_marker(text: str) -> dict | None:
         复原页显式声明 ``origin=prehistoric``。marker 缺失/字段非法时返回
         None（由调用方报具体违规）。
     """
-    m = _MARKER_RE.search(text)
-    if not m:
+    matches = _real_markers(text)
+    if not matches:
         return None
-    body = m.group(1)
+    body = matches[0].group(1)
     found = _MARKER_FIELD_RE.findall(body)
     fields = dict(found)
     # 重复字段防御（code-review dea58c3feba7）：dict() 对同名键静默取末值，
@@ -670,7 +680,7 @@ def validate_knowledge(project_root) -> list:
             # 闭合 --> 落到第 5 行之后的合法跨行 marker 误判缺失；起始行
             # 超窗仍按下方现行文案报违规。code-review 0ca1b1936962）
             marker_start_lines = [
-                text.count("\n", 0, m.start()) + 1 for m in _MARKER_RE.finditer(text)
+                text.count("\n", 0, m.start()) + 1 for m in _real_markers(text)
             ]
             if not any(ln <= 5 for ln in marker_start_lines):
                 violations.append(f"{label}: marker 缺失或未紧随 H1（须位于前 5 行内）")

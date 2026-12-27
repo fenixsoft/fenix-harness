@@ -151,7 +151,14 @@ class H8HelpRoutesMixin:
             group = rel.split("/", 1)[0] if "/" in rel else ""
             entry = {"name": rel, "title": title or rel[:-3], "group": group}
             en_file = help_dir / "en" / rel
-            if en_file.is_file():
+            try:
+                has_en = en_file.is_file()
+            except OSError as exc:
+                # is_file() 只吞 ENOENT/ENOTDIR/EBADF/ELOOP，EACCES/EIO 上抛；
+                # 探测失败按无 en 覆盖层处理，不让单条目拖垮整个清单
+                logger.warning("help en 覆盖层探测失败 %s: %s", rel, exc)
+                has_en = False
+            if has_en:
                 try:
                     entry["title_en"] = self._help_doc_title(
                         en_file.read_text(encoding="utf-8", errors="replace")) or (title or rel[:-3])

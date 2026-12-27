@@ -306,7 +306,7 @@ def read_review_out_rows(project_root, run_id: str, on_error=None) -> List[dict]
                 continue
             try:
                 rec = json.loads(line)
-            except (json.JSONDecodeError, RecursionError):  # 超深嵌套行沿不可解析行同路径跳过
+            except (ValueError, RecursionError):  # 超长数字（int 串上限）/超深嵌套行沿不可解析行同路径跳过
                 continue
             if not isinstance(rec, dict):
                 continue
@@ -643,7 +643,7 @@ def _read_items_unlocked(
             continue
         try:
             rec = json.loads(line)
-        except (json.JSONDecodeError, RecursionError) as e:  # 超深嵌套行沿损坏行同路径留痕回写
+        except (ValueError, RecursionError) as e:  # 超长数字（int 串上限）/超深嵌套行沿损坏行同路径留痕回写
             _logger.warning("code_review: items.jsonl 第 %s 行 JSON 损坏已跳过: %s", lineno, e)
             if corrupted_out is not None:
                 corrupted_out.append(line)
@@ -2039,7 +2039,7 @@ def _read_json_file(path: Path) -> dict:
         # JSONDecodeError 路径——否则 UnicodeDecodeError 会穿透到进度端点与
         # 周期调度（同 _read_items_unlocked / read_request_result 的容错口径）
         data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, json.JSONDecodeError, RecursionError):
+    except (OSError, ValueError, RecursionError):  # ValueError 兜超长整数字面量
         # RecursionError：超深嵌套 JSON 非 JSONDecodeError 子类（对齐
         # prompt_builder._load_json_lenient 四元组口径，code-review dfd880a5fb27）
         return {}
@@ -2377,7 +2377,7 @@ def read_request_result(project_root) -> dict:
     try:
         with path.open("r", encoding="utf-8") as f:
             data = json.load(f)
-    except (json.JSONDecodeError, OSError, UnicodeDecodeError, RecursionError):
+    except (OSError, ValueError, RecursionError):  # ValueError 兜超长整数字面量
         # RecursionError：超深嵌套 JSON 非 JSONDecodeError 子类（对齐
         # prompt_builder._load_json_lenient 四元组口径，code-review dfd880a5fb27）
         return dict(_REQUEST_RESULT_DEFAULT)

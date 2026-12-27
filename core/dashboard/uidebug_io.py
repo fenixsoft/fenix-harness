@@ -470,7 +470,10 @@ def _merge_archive(path: Path, round_: int, entries: list) -> str | None:
     既有归档损坏/形态不可并入时与 feedback.json 同口径改名隔离 .bak 留底
     （提示随返回值回流），再以新内容起步。返回隔离提示（无则 None）。
     """
-    from core.dashboard.prototype_io import isolate_corrupt_feedback
+    from core.dashboard.prototype_io import (
+        FeedbackWriteRejected,
+        isolate_corrupt_feedback,
+    )
     from core.fs_utils import atomic_write_text
 
     existing: list = []
@@ -493,8 +496,20 @@ def _merge_archive(path: Path, round_: int, entries: list) -> str | None:
         if key not in seen:
             seen.add(key)
             merged.append(entry)
-    atomic_write_text(path, json.dumps({"round": round_, "feedback": merged},
-                                       ensure_ascii=False, indent=2) + "\n")
+    encodable: list = []
+    for entry in merged:
+        try:
+            json.dumps(entry, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            continue  # 孤立代理对等不可编码条目按归档语义剔除，不卡死归档
+        encodable.append(entry)
+    try:
+        atomic_write_text(path, json.dumps(
+            {"round": round_, "feedback": encodable},
+            ensure_ascii=False, indent=2) + "\n")
+    except OSError as exc:
+        raise FeedbackWriteRejected(
+            500, f"归档写入失败（源文件未动，重跑即可）：{exc}") from exc
     return note
 
 

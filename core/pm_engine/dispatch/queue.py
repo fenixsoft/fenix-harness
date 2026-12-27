@@ -1394,6 +1394,10 @@ class QQQueueMixin:
             # (?:^|;) 锚 link 字段起点、后缘 (?=\s|$) 锚字段分隔符，re.escape
             # 防 provider 名注入正则元字符，短名锚不再命中长名 evidence 前缀
             link_anchor = re.compile(rf"(?:^|;)link={re.escape(link)};(?=\s|$)")
+            # provider 字段全等锚（固定字段序 provider=…; count= 后界定界）：
+            # 名字内含 "; " 时 link 锚跨条目互中，凭此限定条目归属单一名
+            provider_owner = re.compile(
+                rf"(?:^|;\s)provider={re.escape(name)}; count=")
 
             def mutate(records: list) -> bool:
                 for rec in reversed(records):
@@ -1401,7 +1405,10 @@ class QQQueueMixin:
                         continue
                     if rec.get("handled"):
                         continue
-                    if link_anchor.search(str(rec.get("evidence") or "")) is None:
+                    evidence_text = str(rec.get("evidence") or "")
+                    if link_anchor.search(evidence_text) is None:
+                        continue
+                    if provider_owner.search(evidence_text) is None:
                         continue
                     rec["count"] = count
                     rec["evidence"] = evidence
@@ -1533,6 +1540,8 @@ class QQQueueMixin:
             # re.escape 防 provider 名注入正则元字符，短名锚不再命中长名
             # evidence 前缀
             link_anchor = re.compile(rf"(?:^|;)link={re.escape(link)};(?=\s|$)")
+            provider_owner = re.compile(
+                rf"(?:^|;\s)provider={re.escape(name)}; count=")
 
             def mutate(records: list) -> int:
                 changed = 0
@@ -1541,7 +1550,10 @@ class QQQueueMixin:
                         continue
                     if rec.get("handled"):
                         continue
-                    if link_anchor.search(str(rec.get("evidence") or "")) is None:
+                    evidence_text = str(rec.get("evidence") or "")
+                    if link_anchor.search(evidence_text) is None:
+                        continue
+                    if provider_owner.search(evidence_text) is None:
                         continue
                     rec["handled"] = True
                     rec["handled_by"] = "auto-resolve"

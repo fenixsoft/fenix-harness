@@ -735,10 +735,17 @@ def _payload_drift(action: str, old: dict, new: dict) -> bool:
     """步骤载荷本体差异：value 承载动作（_PAYLOAD_VALUE_ACTIONS）的
     value，以及 dialog/click 的 prompt_text 提交文本（见
     _PROMPT_TEXT_ACTIONS 注）——两者同属改写即翻转场景对生产端作用面的
-    载荷本体。"""
+    载荷本体。mock_api 的 status（模拟分支状态码）同属载荷面。"""
     if action in _PAYLOAD_VALUE_ACTIONS \
             and old.get("value") != new.get("value"):
         return True
+    if action == "mock_api":
+        old_s, new_s = old.get("status"), new.get("status")
+        # 缺省 200 归一（browser.py mock_api 分支 None 回退 200；0 为退化
+        # 脏值与缺省不作差异），改写状态码即翻转 mock 分支，按 relax。
+        if (200 if old_s in (None, 0) else old_s) != \
+                (200 if new_s in (None, 0) else new_s):
+            return True
     return action in _PROMPT_TEXT_ACTIONS \
         and old.get("prompt_text") != new.get("prompt_text")
 
@@ -822,8 +829,9 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
                 run_probe_note = "探针命令变更未经证明收紧"
             elif old.get("stdin") != new.get("stdin") \
                     or old.get("value") != new.get("value") \
-                    or (old.get("env") or {}) != (new.get("env") or {}):
-                run_probe_note = ("探针脚本/执行前提（stdin/value/env）"
+                    or (old.get("env") or {}) != (new.get("env") or {}) \
+                    or (old.get("cwd") or "") != (new.get("cwd") or ""):
+                run_probe_note = ("探针脚本/执行前提（stdin/value/env/cwd）"
                                   "改写未经证明收紧")
         if old.get("target") != new.get("target"):
             cls, note = _compare_selector(str(old.get("target") or ""),
@@ -836,7 +844,7 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
             if cls == NEUTRAL and run_probe_note:
                 return RELAX, run_probe_note
             if cls == NEUTRAL and _payload_drift(action, old, new):
-                return RELAX, "载荷（value/prompt_text）改写未经证明收紧"
+                return RELAX, "载荷（value/prompt_text/status）改写未经证明收紧"
             return cls, note
         if run_probe_note:
             return RELAX, run_probe_note
@@ -847,7 +855,7 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
         # 的实际作用面，与 run 步骤 stdin/value 改写按 relax 同型出账
         # （先于守卫差异出口，防新增守卫遮蔽载荷 relax）。
         if _payload_drift(action, old, new):
-            return RELAX, "载荷（value/prompt_text）改写未经证明收紧"
+            return RELAX, "载荷（value/prompt_text/status）改写未经证明收紧"
         # 目标未变不豁免守卫差异：守卫删除/改写即确认面收窄，与
         # http_request 分支同口径三分类（relax 已在统一前置短路）
         if guard is not None:
@@ -866,15 +874,16 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
         # 与空表归一（显式空 env 与缺省同义，不作差异）。
         if old.get("stdin") != new.get("stdin") \
                 or old.get("value") != new.get("value") \
-                or (old.get("env") or {}) != (new.get("env") or {}):
-            return RELAX, "探针脚本/执行前提（stdin/value/env）改写未经证明收紧"
-        return guard or (NEUTRAL, "探针附属字段调整（command/stdin/value/env 未变）")
+                or (old.get("env") or {}) != (new.get("env") or {}) \
+                or (old.get("cwd") or "") != (new.get("cwd") or ""):
+            return RELAX, "探针脚本/执行前提（stdin/value/env/cwd）改写未经证明收紧"
+        return guard or (NEUTRAL, "探针附属字段调整（command/stdin/value/env/cwd 未变）")
     # 无 target 步骤（dialog 属交互词表但不要求 target）先对账载荷 relax：
     # value 承载载荷本体的动作与 dialog 的 prompt_text（提交文本）改写
     # 不得落兜底「附属字段调整」中性放行，与 target 分支载荷 relax 同
     # 口径（宁误拒不误放）。
     if _payload_drift(action, old, new):
-        return RELAX, "载荷（value/prompt_text）改写未经证明收紧"
+        return RELAX, "载荷（value/prompt_text/status）改写未经证明收紧"
     return guard or (NEUTRAL, "步骤附属字段调整")
 
 

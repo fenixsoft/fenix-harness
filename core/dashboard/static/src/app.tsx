@@ -82,7 +82,8 @@ export function getInitialState(): { projects: string[] } {
 }
 
 // 会话期一次性标记：ThemeRoot 按档 key 重挂 children（ui-theme 既有语义）会
-// 连带重挂本组件，后台拉取只做一次防止每次切档重复请求 /api/overview
+// 连带重挂本组件，后台拉取只做一次防止每次切档重复请求 /api/overview；
+// 仅在拉取未被取消且成功填充后置位，首拉被切档打断时重挂组件会重试
 let overviewProjectsSynced = false;
 
 /**
@@ -95,11 +96,13 @@ function OverviewProjectsSync() {
   const { setInitialState } = useModel('@@initialState');
   useEffect(() => {
     if (overviewProjectsSynced) return;
-    overviewProjectsSynced = true;
     let cancelled = false;
     getOverview()
       .then((d) => {
-        if (!cancelled) setInitialState({ projects: (d.projects || []).map((p) => p.name) });
+        if (!cancelled) {
+          overviewProjectsSynced = true;
+          setInitialState({ projects: (d.projects || []).map((p) => p.name) });
+        }
       })
       .catch((e) => {
         // 降级保持空列表，但记录失败原因，便于区分「确实没有项目」与「接口故障」

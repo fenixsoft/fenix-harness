@@ -626,8 +626,14 @@ export default function IntegrationVerifyModal({
       } else {
         message.warning(resp.reason || intl.formatMessage({ id: 'projects.detail.iv.triggerFailed' }, { msg: 'unknown' }));
       }
-    } catch {
-      // 非受理（403/409）静默保留弹窗；头部按钮通道有完整提示语境
+    } catch (e) {
+      // 受理异常（409 单槽冲突/403/超时/网络）当场提示，口径对齐 handleStop
+      message.error(
+        intl.formatMessage(
+          { id: 'projects.detail.iv.triggerFailed' },
+          { msg: e instanceof Error ? e.message : String(e) },
+        ),
+      );
     } finally {
       setRetriggering(false);
     }

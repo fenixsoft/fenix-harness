@@ -813,7 +813,11 @@ def _rule_tag_scoped_text_matches_button(
             while j > 0 and (selector[j - 1].isalnum()
                              or selector[j - 1] in "_-"):
                 j -= 1
-            if j == m.start():
+            prev = selector[j - 1] if j > 0 else ""
+            # 裸形态只认串首/空白/组合符边界，j == m.start() 单独判裸会漏报属性后缀 [x]: 形态
+            if j == m.start() and (
+                    j == 0 or prev.isspace()
+                    or prev in (">", "+", "~", ",", "(")):
                 continue  # 裸 :text-matches（合法形态）
             # 存在任何选择器前缀词干即报：组合符/串首边界（"" 及任意空白
             # > + ~ , ( ）= <tag> 词干；其余非词字符（. # ] : 等）=
@@ -822,7 +826,6 @@ def _rule_tag_scoped_text_matches_button(
             # judge 定向。空白判定用 isspace 而非单列空格（code-review item
             # fbc6703b41e3）：制表符/换行前缀不在名单会落 else 被
             # 误标为 class/属性选择器 词干，定向措辞与实际形态不符。
-            prev = selector[j - 1] if j > 0 else ""
             if not prev or prev.isspace() or prev in (">", "+", "~", ",", "("):
                 scoped = "tag"
             else:

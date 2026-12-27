@@ -245,8 +245,8 @@ class TestChainFailoverLoop:
         assert exc.provider_name == "p2" and exc.model_override == "m2"
         assert exc.chain_len == 2
         assert exc.failed_candidates == [
-            {"provider": "p1", "model": "m1", "chain_index": 0},
-            {"provider": "p2", "model": "m2", "chain_index": 1},
+            {"provider": "p1", "model": "m1", "chain_index": 0, "rejected": False},
+            {"provider": "p2", "model": "m2", "chain_index": 1, "rejected": False},
         ]
         assert markers(tmp_path, "lane-x")[0]["attempt"] == 1
 
@@ -832,8 +832,8 @@ class TestRatelimitRedispatchChain:
         assert intent["provider"] == "p2"
         assert intent["chain_len"] == 2
         assert intent["failed_candidates"] == [
-            {"provider": "p1", "model": "m1", "chain_index": 0},
-            {"provider": "p2", "model": "m2", "chain_index": 1},
+            {"provider": "p1", "model": "m1", "chain_index": 0, "rejected": False},
+            {"provider": "p2", "model": "m2", "chain_index": 1, "rejected": False},
         ]
         f = tmp_path / ".fenix" / "runs" / f"{result.run_id}.jsonl"
         lines = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines()

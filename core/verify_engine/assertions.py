@@ -1877,11 +1877,23 @@ class AssertionRunner:
         # / _assert_element_not_exist 的 10 次×300ms 收敛口径轮询重读，超时
         # 仍为 0 才按失败上报（真结构缺失依然失败）。
         if count == 0:
-            for _ in range(10):
-                await page.wait_for_timeout(300)
-                count = await page.locator(locator_str).count()
-                if count > 0:
-                    break
+            try:
+                for _ in range(10):
+                    await page.wait_for_timeout(300)
+                    count = await page.locator(locator_str).count()
+                    if count > 0:
+                        break
+            except Exception as e:
+                return {
+                    "type": "dom_structure",
+                    "layer": 3,
+                    "parent": parent_sel,
+                    "child": child_sel,
+                    "relation": relation,
+                    "count": 0,
+                    "pass": False,
+                    "error": f"轮询重读失败: {e}",
+                }
         passed = count > 0
 
         return {

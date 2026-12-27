@@ -2165,8 +2165,9 @@ class PromptBuilder:
             "只是部署位置参考，不是交付落点）。",
             "",
         ]
+        # 声明 path 与候选 join 逐条过 _bounded_evidence，整段聚合再截断（上限内原样返回）。
         for item in snapshot["entries"]:
-            path = item["path"]
+            path = _bounded_evidence(item["path"])
             kind = item["kind"]
             cands = item.get("candidates") or []
             if item["exists"]:
@@ -2177,7 +2178,7 @@ class PromptBuilder:
             else:
                 note = ""
                 if cands:
-                    note = f"；basename 命中候选：{'、'.join(cands)}"
+                    note = f"；basename 命中候选：{_bounded_evidence('、'.join(cands))}"
                 if kind == "delete":
                     lines.append(
                         f"- `{path}`（kind: {kind}），主树不存在，无可删，" f"疑似声明笔误{note}。"
@@ -2195,7 +2196,7 @@ class PromptBuilder:
             "非笔误时按声明路径实现（收工守卫会按声明对账缺件）。",
             "",
         ]
-        return "\n".join(lines)
+        return _bounded_evidence("\n".join(lines))
 
     def _task_progress_contract_section(self, spec_name: str) -> str:
         """任务进度契约段（fix-impl-tasks-completion-gate D5/6.3）。
@@ -2476,6 +2477,7 @@ class PromptBuilder:
         # 不对称防回归）：结构化值序列化为 JSON 串，非字符串直达 re.sub 的
         # 替换回调会抛 TypeError 中断整条 self-review run 的提示词构建；
         # None/缺失归一为空串后仍落到原默认占位提示，正常字符串值原样通过。
+        # daily_summary/todo_md 再过 _bounded_evidence 单源截断＋注记，与 evolution 车道同口径。
         # out_path 兜底不参与读侧契约：生产链路 run_self_review 恒传由 run_id
         # 派生的 out_path（读侧只读该路径），本兜底仅测试/异常构建路径触达。
         # token 是自省归属日期而非 run_id，仅日期命名同日多 run 仍互覆——加
@@ -2489,9 +2491,13 @@ class PromptBuilder:
             template,
             {
                 "{review_date}": token,
-                "{daily_summary}": _str_field(detail.get("daily_summary"))
+                "{daily_summary}": _bounded_evidence(
+                    _str_field(detail.get("daily_summary"))
+                )
                 or "（无数据）",
-                "{todo_md_content}": _str_field(detail.get("todo_md"))
+                "{todo_md_content}": _bounded_evidence(
+                    _str_field(detail.get("todo_md"))
+                )
                 or "（read_todo 关闭或 todo.md 不存在，不注入）",
                 # or-fallback 收窄为意外空值兜底（evo-add-self-review-todo-
                 # fallback-honesty）：组装侧（self_review._execute_review）已

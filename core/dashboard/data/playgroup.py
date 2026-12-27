@@ -81,7 +81,8 @@ def read_registry(registry_path=None, home=None) -> "dict | None":
         return None
     try:
         data = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
+        # 超深嵌套的损坏 registry 抛 RecursionError（非 ValueError），同按未命中返回 None
         return None
     return data if isinstance(data, dict) else None
 

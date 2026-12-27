@@ -13165,7 +13165,8 @@ class AdminMonitor:
         """读取产物尾部判定终态：error / done / running / empty。
 
         口径为 classify_run 的**子集**（code-review item dff59c9ccf3d）：仅按
-        末行 type=result→done / type=error→error 二分，其余一律 running——
+        末行 type 二分（result 终态复用 _result_event_is_success 按失败
+        形态 is_error/subtype 判 done/error、error→error），其余一律 running——
         classify_run 的完整终态集（interrupted/cancelled/superseded 等）在此
         不区分、全落 running。当前唯一消费方 _detect_repeated_failures 只认
         error，不受影响；复用做通用终态判定前须按此子集口径复核。与
@@ -13175,7 +13176,7 @@ class AdminMonitor:
         # 读取范式（尾读窗口 64KB 对齐史见 code-review item a10425b71546、
         # 边界判定收敛史见 _read_tail_lines 注释）已随解析体归并到
         # _last_tail_dict_entry 单点（仅消除两尾读方法的重复拷贝，判定
-        # 口径不变）；本方法只保留 type 二分口径。不复用
+        # 口径不变）；本方法只保留 type 判定口径（result 含失败形态复核）。不复用
         # _file_tail_is_terminal：其只返回「末行是否终态」的 bool，区分不了
         # error/done（本方法的返回值语义）。
         try:
@@ -13186,7 +13187,8 @@ class AdminMonitor:
             return "empty"
         t = last.get("type")
         if t == "result":
-            return "done"
+            # rc==0 但 is_error/subtype 属 error 形态的伪装成功 run 判失败。
+            return "done" if _result_event_is_success(last) else "error"
         if t == "error":
             return "error"
         return "running"

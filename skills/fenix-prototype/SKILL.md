@@ -183,7 +183,7 @@ python3 skills/fenix-prototype/scripts/proto_serve.py \
   多页原型 MUST **逐页列出**每个页面的完整地址（首页 + 每个内页各一行），不得
   只给首页让用户自行推导内页路径。每行地址都必须已经经过 HTTP 200 探测。
 
-用户在浏览器批注（点选带 `data-proto-id` 的区块 → 输入意见 → 提交），批注经
+用户在浏览器批注（点选区块 → 输入意见 → 提交；优先解析到最近的 `data-proto-id` 锚，点在未打锚的 DOM 上时退回 CSS selector 寻址），批注经
 dashboard API 落回 `<原型目录>/feedback.json`；批注端点不可达时（如 file:// 直接
 打开）批注器降级为本地导出 JSON，用户把导出文件交给 agent 拷贝回原型目录同名
 位置即可回流。
@@ -192,7 +192,7 @@ dashboard API 落回 `<原型目录>/feedback.json`；批注端点不可达时�
 
 收到「看看意见」类用户信号后：
 
-1. 读 `<原型目录>/feedback.json`（含锚点 + 意见文本 + 时间戳 + 轮次）；
+1. 读 `<原型目录>/feedback.json`（每条含服务端补发的 id、anchor、anchor_kind、selector、page、意见文本、时间戳、轮次；`anchor_kind=proto-id` 时 anchor 是 `data-proto-id`，`css-selector` 时是 CSS 选择器，selector 两种形态都记到块内具体元素）；用户可在面板里编辑、删除已提交意见，列表与文件同步；
 2. 逐条消化：按意见修订原型（仍守 §3 生成契约与主题注入）；被点名区块若删除/
    重构导致换锚，把旧锚列入受波及清单；
 3. 跑锚保持机械门（未波及锚 MUST 全部保持，否则修正后再交付）：

@@ -670,6 +670,22 @@ def _post_proto_feedback(s, p, q, m):
         q,
     )
 
+def _get_proto_feedback(s, p, q, m):
+    # 原型批注列表（GET /api/proto/<project>/<spec>/feedback）：与 uidebug
+    # 列表同语义；unquote 口径同 POST 侧
+    s._api_proto_feedback_get(
+        urllib.parse.unquote(m.group(1)),
+        urllib.parse.unquote(m.group(2)),
+    )
+
+def _del_proto_feedback(s, p, q, m):
+    # 原型批注删除（DELETE 同路径，id 走查询参数）
+    s._api_proto_feedback_delete(
+        urllib.parse.unquote(m.group(1)),
+        urllib.parse.unquote(m.group(2)),
+        q,
+    )
+
 def _post_uidebug_feedback(s, p, q, m):
     # add-fenix-ui-debug：界面调试批注落盘适配（POST
     # /api/uidebug/<project>/<session>/feedback）；unquote 后交 H10 处理
@@ -882,6 +898,7 @@ _API_GET_ROUTES = [
     ("exact", "/api/update/mirror", _get_update_mirror),
     # add-fenix-ui-debug：界面调试批注列表（读侧惰性补 id，面板「已提交
     # 意见」与 agent 回收共用；无 ETag 签名——列表随批注增删改频繁变化）
+    ("regex", r"^/api/proto/([^/]+)/([^/]+)/feedback$", _get_proto_feedback),
     ("regex", r"^/api/uidebug/([^/]+)/([^/]+)/feedback$", _get_uidebug_feedback),
     # playgroup（add-playgroup-integration 1.2）：工位只读数据面（GET 无副作用；
     # viewer 反代含 WebSocket 隧道长连接——regex 条目 group(2)= 路径后缀，
@@ -1003,6 +1020,7 @@ _API_DELETE_ROUTES = [
     ("regex",  r"^/api/runs/(.+)/watch$", _del_run_watch),
     ("regex",  r"^/api/projects/([^/]+)$", _del_project),
     # add-fenix-ui-debug：按 id 删单条批注（DELETE /api/uidebug/<p>/<s>/feedback?id=）
+    ("regex",  r"^/api/proto/([^/]+)/([^/]+)/feedback$", _del_proto_feedback),
     ("regex",  r"^/api/uidebug/([^/]+)/([^/]+)/feedback$", _del_uidebug_feedback),
 ]
 

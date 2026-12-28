@@ -9,8 +9,10 @@ fenix-prototype 独立 serve_prototype.py 退役后（add-proto-dashboard-servin
 - 静态伺服 happy path（index.html / 子目录资产 / 含空格文件名 / 无尾斜杠 301）
 - 防穿越（「..」、绝对段 %2F、NUL %00 不 500）
 - feedback.json 及其派生名屏蔽、白名单外后缀 404、未注册项目/缺失 spec 404
-- 批注 POST 落盘、字段校验 400、损坏隔离 warning、dict 形态结构保留、
-  409 拒绝手工整理形态、507 总量上限
+- 批注 POST 落盘（服务端补发 id）、字段校验 400、损坏隔离 warning、dict
+  形态结构保留、409 拒绝手工整理形态、507 总量上限
+- 批注管理三件套与 uidebug 通道共用：GET 列表（历史无 id 条目惰性迁移）、
+  POST 带 id 只重写 text、DELETE ?id= 删单条
 - 非 /api/ POST 405 不变量（/proto/ 前缀不豁免）
 - prototype_io 纯函数单元（spec_segment_safe / append_feedback 语义）
 """
@@ -186,10 +188,13 @@ class TestPrototypeFeedbackPost:
         )
         assert status == 200
         assert data["ok"] is True
+        # 服务端单点补发 id（删除/重编辑按它寻址，与 uidebug 通道同语义）
+        assert isinstance(data.get("id"), str) and data["id"]
         feedback = json.loads(
             (proot / ".fenix" / "prototypes" / "spec-x" / "feedback.json")
             .read_text(encoding="utf-8"))
-        assert feedback == [{"anchor": "btn-save", "text": "间距太挤", "round": 2}]
+        assert feedback == [{"anchor": "btn-save", "text": "间距太挤", "round": 2,
+                             "id": data["id"]}]
 
     def test_missing_anchor_400(self, proto_srv):
         _, srv = proto_srv
@@ -252,8 +257,9 @@ class TestPrototypeFeedbackPost:
         backups = list(fb.parent.glob("feedback.json.corrupt-*.bak"))
         assert len(backups) == 1
         assert "not-json{{{" in backups[0].read_text(encoding="utf-8")
-        assert json.loads(fb.read_text(encoding="utf-8")) == [
-            {"anchor": "a", "text": "t", "round": 1}]
+        stored = json.loads(fb.read_text(encoding="utf-8"))
+        assert stored == [
+            {"anchor": "a", "text": "t", "round": 1, "id": data["id"]}]
 
     def test_dict_form_preserves_round_field(self, proto_srv):
         # annotator.js 本地导出形态 {"feedback": [...], "round": N}：追加后
@@ -298,11 +304,110 @@ class TestPrototypeFeedbackPost:
         status, _data = srv.post("/proto/proj-a/spec-x/feedback")
         assert status == 405
 
-    def test_get_feedback_endpoint_not_registered(self, proto_srv):
-        # GET 侧未注册该路径：/api/ 前缀 JSON 404，不静默伺服文件
+    def test_get_feedback_lists_json_not_file(self, proto_srv):
+        # GET 侧已注册：返回 JSON 列表载荷，不静默伺服 feedback.json 原文
         _, srv = proto_srv
-        status, _data = srv.get("/api/proto/proj-a/spec-x/feedback")
+        status, headers, body = srv.get_ex("/api/proto/proj-a/spec-x/feedback")
+        assert status == 200
+        assert "application/json" in headers.get("Content-Type", "")
+        assert json.loads(body) == {"ok": True, "count": 0, "feedback": []}
+
+
+class TestPrototypeFeedbackManageApi:
+    """批注管理端点（与 uidebug 通道共用实现）：GET 列表 / POST 带 id 重编辑 /
+    DELETE ?id= 删单条；历史无 id 条目 GET 时惰性迁移。"""
+
+    FB = "/api/proto/proj-a/spec-x/feedback"
+
+    def _get_json(self, srv):
+        status, _headers, body = srv.get_ex(self.FB)
+        return status, json.loads(body)
+
+    def _post(self, srv, text="间距太挤", anchor="why2-hero"):
+        return srv.post_json(self.FB, {"anchor": anchor, "text": text,
+                                       "round": 1,
+                                       "page": "/proto/proj-a/spec-x/?proto_round=1"})
+
+    def _fb_file(self, proot):
+        return proot / ".fenix" / "prototypes" / "spec-x" / "feedback.json"
+
+    def test_get_empty_list_ok(self, proto_srv):
+        _proot, srv = proto_srv
+        status, data = self._get_json(srv)
+        assert status == 200 and data["ok"] is True
+        assert data["count"] == 0 and data["feedback"] == []
+
+    def test_post_returns_id_and_get_lists_it(self, proto_srv):
+        proot, srv = proto_srv
+        status, data = self._post(srv)
+        assert status == 200
+        fb_id = data.get("id")
+        assert isinstance(fb_id, str) and fb_id
+        status, data = self._get_json(srv)
+        assert status == 200 and data["count"] == 1
+        assert data["feedback"][0]["id"] == fb_id
+        assert data["feedback"][0]["anchor"] == "why2-hero"
+        on_disk = json.loads(self._fb_file(proot).read_text(encoding="utf-8"))
+        assert on_disk[0]["id"] == fb_id
+
+    def test_post_with_id_rewrites_text_only(self, proto_srv):
+        _proot, srv = proto_srv
+        _status, data = self._post(srv, text="旧意见")
+        fb_id = data["id"]
+        status, data = srv.post_json(self.FB, {"id": fb_id, "text": "新意见"})
+        assert status == 200 and data["ok"] is True and data["updated"] == fb_id
+        _status, data = self._get_json(srv)
+        entry = data["feedback"][0]
+        assert entry["text"] == "新意见"
+        assert entry["anchor"] == "why2-hero"  # 编辑不改锚点
+        assert entry.get("edited")
+
+    def test_post_with_unknown_id_404(self, proto_srv):
+        _proot, srv = proto_srv
+        status, _data = srv.post_json(self.FB, {"id": "nope", "text": "x"})
         assert status == 404
+
+    def test_delete_by_id(self, proto_srv):
+        _proot, srv = proto_srv
+        _status, data = self._post(srv)
+        fb_id = data["id"]
+        status, data = srv.delete(self.FB + "?id=" + fb_id)
+        assert status == 200 and data["deleted"] == fb_id
+        _status, data = self._get_json(srv)
+        assert data["count"] == 0
+
+    def test_delete_missing_id_400_and_unknown_404(self, proto_srv):
+        _proot, srv = proto_srv
+        assert srv.delete(self.FB)[0] == 400
+        assert srv.delete(self.FB + "?id=ghost")[0] == 404
+
+    def test_get_assigns_ids_to_legacy_entries(self, proto_srv):
+        """历史 feedback.json（无 id，旧版 POST 落盘形态）：GET 即惰性迁移补 id。"""
+        proot, srv = proto_srv
+        f = self._fb_file(proot)
+        f.write_text(json.dumps(
+            [{"anchor": "why2-hero", "text": "旧批注", "timestamp": "t", "round": 1}],
+            ensure_ascii=False), encoding="utf-8")
+        status, data = self._get_json(srv)
+        assert status == 200 and data["count"] == 1
+        migrated = json.loads(f.read_text(encoding="utf-8"))
+        assert migrated[0]["id"] == data["feedback"][0]["id"]
+        assert migrated[0]["text"] == "旧批注"
+
+    def test_get_and_delete_unknown_spec_404(self, proto_srv):
+        _proot, srv = proto_srv
+        assert srv.get_ex("/api/proto/proj-a/spec-nope/feedback")[0] == 404
+        assert srv.delete("/api/proto/proj-a/spec-nope/feedback?id=x")[0] == 404
+        assert srv.delete("/api/proto/proj-a/..%2F..%2Fx/feedback?id=x")[0] == 403
+
+    def test_selector_anchor_accepted(self, proto_srv):
+        """未打锚 DOM 的 CSS selector 回退条目：anchor 为选择器串，照常落盘。"""
+        _proot, srv = proto_srv
+        status, data = self._post(srv, anchor="main > p:nth-of-type(2)",
+                                  text="这段没锚也能批")
+        assert status == 200 and data["ok"] is True
+        _status, data = self._get_json(srv)
+        assert data["feedback"][0]["anchor"] == "main > p:nth-of-type(2)"
 
 
 class TestPrototypeIoUnits:

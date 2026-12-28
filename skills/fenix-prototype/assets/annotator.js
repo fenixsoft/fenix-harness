@@ -203,18 +203,27 @@
   }
 
   function resolveAnchor(node) {
-    if (UIDEBUG) {
-      // uidebug：任意元素皆可为锚（批注器自身 UI 与 shadow host 除外）
-      if (!node || node.nodeType !== 1) return null;
-      if (node === highlight || node === shadowHost) return null;
-      if (panel && (panel.contains(node) || node === panel)) return null;
-      return node;
+    // 两种模式共用一套选择逻辑：任意元素皆可为锚（批注器自身 UI 与 shadow
+    // host 除外）。uidebug 直接取被点元素；原型模式优先最近的带
+    // data-proto-id 祖先（锚是生成契约，稳定可读），没有带锚祖先时回退到
+    // 被点元素本身、按 CSS selector 寻址——未打锚的 DOM 也能批注，而不是
+    // 报「该区域没有锚」把人挡回去（与 uidebug 同款能力，anchor_kind 区分）
+    if (!node || node.nodeType !== 1) return null;
+    if (node === highlight || node === shadowHost) return null;
+    if (panel && (panel.contains(node) || node === panel)) return null;
+    if (UIDEBUG) return node;
+    var cur = node;
+    while (cur && cur !== document.body) {
+      if (cur.getAttribute && cur.getAttribute(ANCHOR_ATTR)) return cur;
+      cur = cur.parentNode;
     }
-    while (node && node !== document.body) {
-      if (node.getAttribute && node.getAttribute(ANCHOR_ATTR)) return node;
-      node = node.parentNode;
-    }
-    return null;
+    return node;
+  }
+
+  function anchorOf(node) {
+    // 原型模式：带锚元素返回 data-proto-id，selector 回退元素返回 null
+    if (UIDEBUG || !node || !node.getAttribute) return null;
+    return node.getAttribute(ANCHOR_ATTR) || null;
   }
 
   // uidebug 锚选择器：唯一 id 祖先截断的 nth-of-type 链（body→element），
@@ -284,7 +293,7 @@
     highlight.style.height = rect.height + "px";
     highlightLabel.textContent = UIDEBUG
       ? (node.tagName || "").toLowerCase() + (node.id ? "#" + node.id : "")
-      : (node.getAttribute(ANCHOR_ATTR) || t("(无锚)"));
+      : (anchorOf(node) || cssSelectorFor(node));
   }
 
   // 高亮框按 getBoundingClientRect 的视口坐标定位 position:fixed，
@@ -318,7 +327,7 @@
   var exportBtn = el("button", "fpa-btn fpa-export", t("导出 JSON（服务器不可达时）"));
   var statusLine = el("div", "fpa-status", "");
   var listTitle = el("div", "fpa-list-title",
-    UIDEBUG ? t("已提交意见（可编辑/删除）") : t("已提交意见"));
+    t("已提交意见（可编辑/删除）"));
   var list = el("div", "fpa-list");
 
   var body = el("div", "fpa-body");
@@ -336,25 +345,23 @@
   panel.appendChild(body);
 
   function setStatus(text, isError) {
-    // uidebug：状态行持久标注未送达批注。提交失败降级条目只存在于
-    // state.pending 与本地导出文件（「已提交意见」列表以服务器为真相源，
+    // 状态行持久标注未送达批注。提交失败降级条目只存在于 state.pending
+    // 与本地导出文件（「已提交意见」列表以服务器为真相源，
     // renderServerList 整表重绘不含它们），状态行是唯一常驻痕迹——附加在
     // 每条状态文案尾部，不被后续操作的状态提示冲掉。已导出/未导出如实
     // 区分（4xx 拒绝路径不触发自动导出，不得声称「已入本地导出」）
-    if (UIDEBUG) {
-      var undelivered = state.pending.filter(function (a) {
-        return a.delivered !== "server";
-      });
-      if (undelivered.length) {
-        var exportedCnt = undelivered.filter(function (a) {
-          return a.exportedAt;
-        }).length;
-        text += t("（") + undelivered.length + t(" 条未送达服务器") +
-          (exportedCnt === undelivered.length
-            ? t("，已入本地导出")
-            : exportedCnt ? t("，其中 ") + exportedCnt + t(" 条已入本地导出")
-            : t("，未导出")) + t("）");
-      }
+    var undelivered = state.pending.filter(function (a) {
+      return a.delivered !== "server";
+    });
+    if (undelivered.length) {
+      var exportedCnt = undelivered.filter(function (a) {
+        return a.exportedAt;
+      }).length;
+      text += t("（") + undelivered.length + t(" 条未送达服务器") +
+        (exportedCnt === undelivered.length
+          ? t("，已入本地导出")
+          : exportedCnt ? t("，其中 ") + exportedCnt + t(" 条已入本地导出")
+          : t("，未导出")) + t("）");
     }
     statusLine.textContent = text;
     statusLine.className = "fpa-status" + (isError ? " fpa-status-error" : "");
@@ -362,21 +369,19 @@
 
   function addTarget(node) {
     state.selected = node;
-    if (UIDEBUG) {
-      state.selectedSelector = cssSelectorFor(node);
-      targetLine.textContent = t("当前选择：") + state.selectedSelector + "　" +
-        elementSnapshot(node).text.slice(0, 24);
-      return;
-    }
-    var anchor = node.getAttribute(ANCHOR_ATTR);
-    targetLine.textContent = t("当前选择锚：") + anchor + "　" +
+    state.selectedSelector = cssSelectorFor(node);
+    state.selectedAnchor = anchorOf(node);
+    targetLine.textContent = (state.selectedAnchor
+      ? t("当前选择锚：") + state.selectedAnchor
+      : t("当前选择：") + state.selectedSelector) + "　" +
       elementSnapshot(node).text.slice(0, 24);
   }
 
-  // ── uidebug 批注管理（列表 / 删除 / 重编辑）─────────────────────────
+  // ── 批注管理（列表 / 删除 / 重编辑，两种模式共用）──────────────────
   // 服务器列表为真相源：面板「已提交意见」整表来自 GET 端点（含历史轮次
-  // 与其他页面条目），提交/删除/更新成功后整表刷新。原型模式不走此路径
-  // （列表仍为本会话内存态，行为与历史一致）。
+  // 与其他页面条目），提交/删除/更新成功后整表刷新。file:// 直开或旧
+  // dashboard 无 GET 端点时，原型模式退回本会话内存态列表（remember），
+  // 并经「导出 JSON」回流。
   function renderServerList(entries, errorMsg) {
     list.textContent = "";
     if (errorMsg) {
@@ -389,7 +394,8 @@
     }
     entries.forEach(function (entry) {
       var item = el("div", "fpa-item");
-      var label = (entry.anchor || t("(无锚)")) + t(" · 轮次") + entry.round +
+      var label = (entry.anchor_kind === "proto-id" ? "#" : "") +
+        (entry.anchor || t("(无锚)")) + t(" · 轮次") + entry.round +
         (entry.edited ? t(" · 已编辑") : "");
       var anchorLine = el("div", "fpa-item-anchor", label);
       // 完整 selector 与来源页放进 title（可见行保持单行省略）
@@ -409,10 +415,10 @@
     });
   }
 
-  function refreshServerList() {
-    if (!UIDEBUG) return;
+  function refreshServerList(onFail) {
     // 超时纪律与提交/更新路径对齐：服务器长时间不回包时 8 秒中止，避免
-    // 列表 promise 永不 settle、面板停留旧数据且状态行无任何反馈
+    // 列表 promise 永不 settle、面板停留旧数据且状态行无任何反馈。
+    // onFail：列表不可用时由调用方决定退路（原型模式退回本地列表）
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, 8000);
     nativeFetch(FEEDBACK_URL, {
@@ -429,9 +435,11 @@
       if (err && err.name === "AbortError") {
         renderServerList([], t("列表加载超时（8 秒无响应）。"));
         setStatus(t("列表加载超时（8 秒无响应），请稍后重试。"), true);
+        if (typeof onFail === "function") onFail();
         return;
       }
-      renderServerList([], t("无法加载已提交批注（服务器不可达）。"));
+      renderServerList([], t("无法加载已提交批注（服务器不可达或版本过旧）。"));
+      if (typeof onFail === "function") onFail();
     });
   }
 
@@ -484,20 +492,23 @@
 
   // ── 提交（POST /feedback，失败降级本地导出）────────────────────────
   function buildAnnotation(text) {
+    // anchor：uidebug 恒为点选时生成的 CSS selector；原型模式优先
+    // data-proto-id，未打锚的 DOM 回退为 CSS selector，anchor_kind 区分
+    // 两种形态。selector 两种形态都记（带锚时也能定位到块内具体元素）。
+    // page：uidebug 为代理内路径（/uidebug/<p>/<s>/~/<sub>），原型为
+    // /proto/<p>/<spec>/<page>.html——多页场景都靠它定位批注所在页面
     var annotation = {
-      // uidebug：anchor=点选时生成的 CSS selector（state.selectedSelector）
       anchor: UIDEBUG
         ? (state.selectedSelector || "")
-        : state.selected.getAttribute(ANCHOR_ATTR),
+        : (state.selectedAnchor || state.selectedSelector || ""),
+      anchor_kind: (!UIDEBUG && state.selectedAnchor) ? "proto-id" : "css-selector",
+      selector: state.selectedSelector || "",
       text: text,
       timestamp: new Date().toISOString(),
       round: state.round,
       element: elementSnapshot(state.selected),
+      page: window.location.pathname + window.location.search,
     };
-    if (UIDEBUG) {
-      // 代理内路径（/uidebug/<p>/<s>/~/<sub>）：多页调试时定位批注所在页面
-      annotation.page = window.location.pathname + window.location.search;
-    }
     return annotation;
   }
 
@@ -515,7 +526,7 @@
     state.pending.push(annotation);
     var item = el("div", "fpa-item");
     item.appendChild(el("div", "fpa-item-anchor",
-      (UIDEBUG ? annotation.anchor : "#" + annotation.anchor) +
+      (annotation.anchor_kind === "proto-id" ? "#" + annotation.anchor : annotation.anchor) +
       t(" · 轮次") + annotation.round +
       (delivered ? "" : failureNote)));
     item.appendChild(el("div", "fpa-item-text", annotation.text));
@@ -608,40 +619,26 @@
     }).then(function (resp) {
       clearTimeout(timer);
       if (!resp.ok) throw new Error("HTTP " + resp.status);
-      if (UIDEBUG) {
-        // 服务器列表即真相源：成功后整表刷新（含其他轮次/页面条目），
-        // 不再走本地 remember 渲染
-        refreshServerList();
-        // 同一意见此前提交失败残留的未送达条目在此移除（与原型模式分支
-        // 同款按 anchor + text + round 同键匹配，delivered !== "server"
-        // 覆盖未送达的全部形态）：uidebug 失败条目只进 state.pending
-        // （供导出回流，不经 remember 落意见列表、无 DOM 节点可回收），
-        // 残留会让 setStatus 持久误报「N 条未送达服务器」，且未被导出过
-        // 的残留条目会被后续导出重复携带、与服务器已入库的同一条形成
-        // 重复副本
-        state.pending = state.pending.filter(function (a) {
-          return !(a.delivered !== "server" &&
-                   a.anchor === annotation.anchor &&
-                   a.text === annotation.text &&
-                   a.round === annotation.round);
-        });
-      } else {
-        // 同一意见此前提交失败残留的未送达条目在此移除（按 anchor + text +
-        // round 同键匹配，delivered !== "server" 覆盖未送达的全部形态——
-        // 含已写入过导出文件的）：服务器已收到本条（成功回调），未被导出过
-        // 的残留旧条目会被后续导出重复携带；数据层移除的同时回收意见列表
-        // 中的旧节点，避免列表同时显示旧「未送达」与新的已送达条目误导用户
-        // 与 agent 回流判断
-        state.pending = state.pending.filter(function (a) {
-          var stale = a.delivered !== "server" &&
-                      a.anchor === annotation.anchor &&
-                      a.text === annotation.text &&
-                      a.round === annotation.round;
-          if (stale) discardItemEl(a);
-          return !stale;
-        });
-        remember(annotation, true);
-      }
+      // 服务器列表即真相源（两种模式共用）：成功后整表刷新（含其他轮次/
+      // 页面条目），不再走本地 remember 渲染；列表不可用（file:// 直开、
+      // 旧 dashboard 无 GET 端点）时原型模式退回本地列表呈现。
+      // 同一意见此前提交失败残留的未送达条目在此移除（按 anchor + text +
+      // round 同键匹配，delivered !== "server" 覆盖未送达的全部形态——含已
+      // 写入过导出文件的）：服务器已收到本条（成功回调），未被导出过的残留
+      // 旧条目会被后续导出重复携带、与服务器已入库的同一条形成重复副本，
+      // 残留还会让 setStatus 持久误报「N 条未送达服务器」；数据层移除的
+      // 同时回收意见列表中的旧节点（原型模式本地列表有 DOM 节点）
+      state.pending = state.pending.filter(function (a) {
+        var stale = a.delivered !== "server" &&
+                    a.anchor === annotation.anchor &&
+                    a.text === annotation.text &&
+                    a.round === annotation.round;
+        if (stale) discardItemEl(a);
+        return !stale;
+      });
+      refreshServerList(function () {
+        if (!UIDEBUG) remember(annotation, true);
+      });
       textarea.value = ""; // 仅在确认送达后清空；失败时保留原文便于用户修正重试
       setStatus(t("已提交到服务器。"));
       submitBtn.disabled = false;
@@ -661,8 +658,9 @@
         annotation.delivered = "local-only";
         state.pending.push(annotation);
       } else {
-        // 意见列表注记按真实降级路径区分：4xx 拒绝不触发本地导出（见下），
-        // 条目不得声称「已入本地导出」误导用户/agent 去找不存在的导出文件
+        // 原型模式：file:// 直开时本地列表是唯一呈现，失败条目照常进列表；
+        // 注记按真实降级路径区分：4xx 拒绝不触发本地导出（见下），条目不得
+        // 声称「已入本地导出」误导用户/agent 去找不存在的导出文件
         remember(annotation, false,
           refused ? t("（未送达：服务器拒绝，未导出）") : t("（未送达，已入本地导出）"));
       }
@@ -811,7 +809,7 @@
       document.body.appendChild(panel);
     }
     setStatus(t("批注模式：点选区块 → 输入意见 → 提交（轮次 ") + state.round + t("）。"));
-    if (UIDEBUG) refreshServerList(); // 面板「已提交意见」从服务器整表加载
+    refreshServerList(); // 面板「已提交意见」从服务器整表加载（两种模式共用）
   }
   if (document.body) {
     mount();

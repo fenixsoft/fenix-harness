@@ -384,47 +384,58 @@ class H10StaticRoutesMixin:
             return
         self._send_file(target, ctype, cache="no-store, max-age=0")
 
-    def _api_proto_feedback(self, project_name: str, spec: str,
-                            query: dict) -> None:
-        # POST /api/proto/<project>/<spec>/feedback（add-proto-dashboard-
-        # serving）：fenix-prototype 批注回流端点，落盘语义单源在
-        # prototype_io.append_feedback（锁内读改写、结构保留、损坏隔离）。
+    def _proto_feedback_dir(self, project_name: str, spec: str):
+        """原型批注三通道（GET 列表 / POST 追加与更新 / DELETE 删除）共用守卫。
+
+        spec 段合法 → 项目已注册 → 目录存在且不逃出 .fenix/prototypes/。
+        返回 (项目根 Path, spec 目录 Path)；任一守卫不过时已写响应并返回
+        None。
+        """
         if not spec_segment_safe(spec):
             self._error(403, "Forbidden")
-            return
+            return None
         project = self.server.project_by_name(project_name)
         if project is None or not project.get("exists"):
             self._error(404, "project not found")
-            return
+            return None
         proto_root = (
             Path(project["path"]) / ".fenix" / "prototypes"
         ).resolve()
         spec_dir = (proto_root / spec).resolve()
         if not spec_dir.is_relative_to(proto_root) or not spec_dir.is_dir():
             self._error(404, "prototype not found")
+            return None
+        return proto_root.parents[1], spec_dir
+
+    def _api_proto_feedback(self, project_name: str, spec: str,
+                            query: dict) -> None:
+        # POST /api/proto/<project>/<spec>/feedback（add-proto-dashboard-
+        # serving）：fenix-prototype 批注回流端点，与 uidebug 通道共用
+        # _feedback_post 双语义（无 id 追加 + 服务端补发 id；带 id 只重写
+        # text），落盘语义单源 prototype_io.append_feedback。
+        ctx = self._proto_feedback_dir(project_name, spec)
+        if ctx is None:
             return
-        # _read_json_body 统一收口：Content-Length 合法性/256KB 上限/非法
-        # JSON/非 dict 体各自结构化报错；anchor/text 字段校验与写入语义
-        # 单源在 append_feedback（HTTP 层不重复）。
-        annotation = self._read_json_body()
-        if annotation is None:
+        project_root, sdir = ctx
+        self._feedback_post(sdir, project_root)
+
+    def _api_proto_feedback_get(self, project_name: str, spec: str) -> None:
+        # GET 同路径：批注列表（面板「已提交意见」与 agent 回收共用），与
+        # uidebug 列表同语义
+        ctx = self._proto_feedback_dir(project_name, spec)
+        if ctx is None:
             return
-        try:
-            target, note = append_feedback(spec_dir, annotation)
-        except FeedbackWriteRejected as exc:
-            self._error(exc.status, exc.message)
+        _project_root, sdir = ctx
+        self._feedback_get(sdir)
+
+    def _api_proto_feedback_delete(self, project_name: str, spec: str,
+                                   query: dict) -> None:
+        # DELETE 同路径 ?id=<id>：按 id 删单条（面板「删除」按钮）
+        ctx = self._proto_feedback_dir(project_name, spec)
+        if ctx is None:
             return
-        # stored 只透仓库内相对路径（code-review item 40e7ffda835d）：不把
-        # 服务器绝对路径透给 HTTP 客户端（与 spec_routes._internal_error 的
-        # 对外纪律一致）；dashboard 前端与 annotator 均不消费该字段，仅作
-        # 人工排查提示。
-        payload: dict = {
-            "ok": True,
-            "stored": str(target.relative_to(proto_root.parents[1])),
-        }
-        if note:
-            payload["warning"] = note
-        self._json(payload)
+        _project_root, sdir = ctx
+        self._feedback_delete(sdir, query)
 
     # ── add-fenix-ui-debug：任意 URL 界面调试批注 ──────────────────────
     #
@@ -652,14 +663,14 @@ class H10StaticRoutesMixin:
             return None
         return project_path, sdir
 
-    def _api_uidebug_feedback_get(self, project_name: str, session: str) -> None:
-        # GET /api/uidebug/<project>/<session>/feedback：批注列表（批注器
-        # 面板的「已提交意见」与 agent 回收共用）。读侧惰性补发 id（历史
-        # 无 id 条目迁移即落盘），删除/重编辑按 id 寻址。
-        ctx = self._uidebug_feedback_dir(project_name, session)
-        if ctx is None:
-            return
-        _project_path, sdir = ctx
+    # ── 批注管理三件套（fenix-prototype 与 fenix-ui-debug 共用实现）─────
+    # 两种通道只有「目录怎么解析」不同（_proto_feedback_dir /
+    # _uidebug_feedback_dir）；目录就位后 GET 列表 / POST 双语义 / DELETE
+    # 三件套完全共用：落盘 IO 单源 prototype_io.append_feedback 与
+    # uidebug_io.load/update/delete_feedback，响应形态一致。
+
+    def _feedback_get(self, sdir: Path) -> None:
+        # 读侧惰性补发 id（历史无 id 条目迁移即落盘），删除/重编辑按 id 寻址
         try:
             entries, note = load_feedback(sdir)
         except FeedbackWriteRejected as exc:
@@ -670,14 +681,7 @@ class H10StaticRoutesMixin:
             payload["warning"] = note
         self._json(payload)
 
-    def _api_uidebug_feedback_delete(self, project_name: str, session: str,
-                                     query: dict) -> None:
-        # DELETE /api/uidebug/<project>/<session>/feedback?id=<id>：按 id
-        # 删单条批注（面板「删除」按钮）。id 未命中/会话无批注 → 404。
-        ctx = self._uidebug_feedback_dir(project_name, session)
-        if ctx is None:
-            return
-        _project_path, sdir = ctx
+    def _feedback_delete(self, sdir: Path, query: dict) -> None:
         # parse_qs 值形态为 list（alert_routes 同口径）：取首值
         fb_id = (query.get("id") or [""])[0]
         fb_id = fb_id.strip()
@@ -702,20 +706,16 @@ class H10StaticRoutesMixin:
             payload["warning"] = note
         self._json(payload)
 
-    def _api_uidebug_feedback(self, project_name: str, session: str,
-                              query: dict) -> None:
-        # POST /api/uidebug/<project>/<session>/feedback 双语义（批注器
-        # 面板同一提交入口）：
-        #   body 无 id  → 追加新批注（落盘语义与 _api_proto_feedback 同源，
-        #                 prototype_io.append_feedback），落点改
-        #                 .fenix/ui-debug/<session>/（.fenix/* 已 gitignore）；
-        #                 无 id 时补发稳定 id 供删除/重编辑寻址；
-        #   body 带 id  → 重编辑：按 id 只重写 text（anchor/round 等既有
-        #                 字段不动，补 edited 时间戳）。
-        ctx = self._uidebug_feedback_dir(project_name, session)
-        if ctx is None:
-            return
-        project_path, sdir = ctx
+    def _feedback_post(self, sdir: Path, project_root: Path) -> None:
+        # POST 双语义（批注器面板同一提交入口，两种通道共用）：
+        #   body 无 id  → 追加新批注（落盘语义单源 prototype_io.append_feedback）；
+        #                 id 由服务端单点补发（批注器不带；手工 curl 也不依赖）
+        #                 供删除/重编辑寻址；
+        #   body 带 id  → 重编辑：按 id 只重写 text（anchor/round 等既有字段
+        #                 不动，补 edited 时间戳）。
+        # _read_json_body 统一收口：Content-Length 合法性/256KB 上限/非法
+        # JSON/非 dict 体各自结构化报错；anchor/text 字段校验与写入语义
+        # 单源在 append_feedback（HTTP 层不重复）。
         annotation = self._read_json_body()
         if annotation is None:
             return
@@ -747,7 +747,6 @@ class H10StaticRoutesMixin:
                 payload["warning"] = note
             self._json(payload)
             return
-        # 追加分支：id 由服务端单点补发（批注器不带；手工 curl 也不依赖）
         if not isinstance(annotation.get("id"), str) or not annotation["id"]:
             annotation["id"] = new_feedback_id()
         sdir.mkdir(parents=True, exist_ok=True)
@@ -756,15 +755,47 @@ class H10StaticRoutesMixin:
         except FeedbackWriteRejected as exc:
             self._error(exc.status, exc.message)
             return
-        payload: dict = {
+        # stored 只透项目内相对路径（code-review item 40e7ffda835d）：不把
+        # 服务器绝对路径透给 HTTP 客户端（与 spec_routes._internal_error 的
+        # 对外纪律一致）；dashboard 前端与 annotator 均不消费该字段，仅作
+        # 人工排查提示。
+        payload = {
             "ok": True,
-            "stored": str(target.relative_to(Path(project_path).resolve())),
+            "stored": str(target.relative_to(project_root)),
             "id": annotation["id"],
         }
         if note:
             payload["warning"] = note
         self._json(payload)
 
+    def _api_uidebug_feedback_get(self, project_name: str, session: str) -> None:
+        # GET /api/uidebug/<project>/<session>/feedback：批注列表（批注器
+        # 面板的「已提交意见」与 agent 回收共用）
+        ctx = self._uidebug_feedback_dir(project_name, session)
+        if ctx is None:
+            return
+        _project_path, sdir = ctx
+        self._feedback_get(sdir)
+
+    def _api_uidebug_feedback_delete(self, project_name: str, session: str,
+                                     query: dict) -> None:
+        # DELETE /api/uidebug/<project>/<session>/feedback?id=<id>
+        ctx = self._uidebug_feedback_dir(project_name, session)
+        if ctx is None:
+            return
+        _project_path, sdir = ctx
+        self._feedback_delete(sdir, query)
+
+    def _api_uidebug_feedback(self, project_name: str, session: str,
+                              query: dict) -> None:
+        # POST /api/uidebug/<project>/<session>/feedback：落点
+        # .fenix/ui-debug/<session>/（.fenix/* 已 gitignore），双语义与
+        # proto 通道共用 _feedback_post
+        ctx = self._uidebug_feedback_dir(project_name, session)
+        if ctx is None:
+            return
+        project_path, sdir = ctx
+        self._feedback_post(sdir, Path(project_path).resolve())
 
     def _hashed_gzip_payload(self, path: Path, body: bytes,
                              st: Optional[os.stat_result] = None) -> Optional[bytes]:

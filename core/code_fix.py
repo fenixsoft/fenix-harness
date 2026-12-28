@@ -344,7 +344,7 @@ def read_progress(project_root, synthesize: bool = True) -> dict:
     try:
         raw = _progress_path(project_root).read_text(encoding="utf-8")
         data = json.loads(raw)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         if synthesize:
             rows = _synthesize_item_progress(project_root, out)
             _synthesize_startup_stage(project_root, out, rows)
@@ -657,7 +657,7 @@ def _read_run_metrics(project_root, run_id: str) -> dict:
                         continue
                     try:
                         rec = json.loads(line)
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         continue
                     if isinstance(rec, dict) and rec.get("type") == "run_metrics":
                         last = rec
@@ -676,7 +676,7 @@ def load_failed_batches(project_root) -> list:
     try:
         raw = _failed_path(project_root).read_text(encoding="utf-8")
         data = json.loads(raw)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return []
     if isinstance(data, list):
         return [rec for rec in data if isinstance(rec, dict)]
@@ -2012,7 +2012,7 @@ def load_deferred_batches(project_root) -> list:
     try:
         raw = _deferred_path(project_root).read_text(encoding="utf-8")
         data = json.loads(raw)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return []
     if isinstance(data, list):
         return [rec for rec in data if isinstance(rec, dict)]
@@ -3446,7 +3446,7 @@ def read_fix_out(worktree, run_id: str) -> list:
             continue
         try:
             rec = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(rec, dict) and rec.get("item_id"):
             # item_id 非字符串（JSON 可解析但不可哈希，如 list/dict）按损坏

@@ -171,11 +171,11 @@ def _classify_supervisor_drift_pid(runtime_data, project_root):
         warning）。非正整数必须排除：探活原语对 0/-N 的语义失真（POSIX
         os.kill(0/-N, 0) 探测的是调用方进程组而非目标进程）。
       "dead"：pal.pid_alive_signal 判 False（进程不存在）；或进程存活但
-        argv 可读且既不含 fenixd_supervisor 也不含 project_root（pid 已被
-        无关进程复用）——按残留 warning 处理。
-      "alive"：进程存活且 argv 匹配身份 token；或 argv 读不到但 stat 读面
-        仍可读（进程在、仅 cmdline 不可用——权限/容器；stat 亦不可读则判
-        dead，见上）——按存活降级，不误指认残留。
+        argv 可读且非空、既不含 fenixd_supervisor 也不含 project_root（pid
+        已被无关进程复用）——按残留 warning 处理。
+      "alive"：进程存活且 argv 匹配身份 token；或 argv 读不到/为空但 stat
+        读面仍可读（进程在、仅 cmdline 不可用——权限/容器/fork-exec 窗口；
+        stat 亦不可读则判 dead，见上）——按存活降级，不误指认残留。
     """
     # 存活与身份校验 MUST 走 PAL 平台中立原语（code-review item 44e2066656c4，
     # 对齐 codebase-structure「POSIX syscall 零散落」守卫）：os.kill(pid, 0)
@@ -200,8 +200,8 @@ def _classify_supervisor_drift_pid(runtime_data, project_root):
         argv = pal.cmdline_argv(pid)
     except Exception:
         argv = None
-    if argv is None:
-        # argv 读不到（None）在 PAL 契约下两义不可分（错误类型已抹平）：
+    if not argv:
+        # argv 读不到（None）或为空（[]：fork-exec 窗口）在 PAL 契约下 token 证据均不可得：
         # 探活→读取竞态窗口内刚退出（旧 POSIX 实现按 FileNotFoundError/
         # ProcessLookupError 判 dead），或权限/容器不可读（旧实现按存活降级）。
         # 经第二读面 pal.pid_alive_stat 消歧：stat 亦不可读（进程确已消失）

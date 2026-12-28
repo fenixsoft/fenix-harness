@@ -1384,7 +1384,7 @@ class TestClassifySupervisorDriftPid(unittest.TestCase):
                 if Path(f"/proc/{proc.pid}/cmdline").read_bytes():
                     break
             except OSError:
-                break  # /proc 不可用：维持既有直判语义，交由用例呈现
+                pass  # 瞬态竞态（条目未就绪/读时消失）：重试至超时，不提前交卷
             time.sleep(0.01)
         return proc
 

@@ -379,6 +379,7 @@ _SEMANTIC_LOCATOR_KEYS = ("json_path", "selector", "url")
 #   _assert_element_count 字段口径）——改写数量期望即收窄/放宽行数检查面；
 # - threshold：no_overlap 的重叠比例阈值（缺省 0.2，与 Assertion.threshold
 #   缺省同源）——调高阈值即放宽「多大重叠才算失败」的判定面。
+# - axis/tolerance/compare_selector/operator：alignment 对齐轴/像素容差与 z_index_order 对比靶/比较操作符（assertions 核验面本体），换轴/调容差/换靶/翻操作符即改写核验面。
 # 缺省值按各断言运行时缺省归一（缺键与显式缺省同值不作差异，防机械门
 # 误报换靶）。
 _SEMANTIC_PAYLOAD_KEY_DEFAULTS = {
@@ -390,6 +391,10 @@ _SEMANTIC_PAYLOAD_KEY_DEFAULTS = {
     "text": "",
     "count": 1,
     "threshold": 0.2,
+    "axis": "left",
+    "tolerance": 2,
+    "compare_selector": "",
+    "operator": ">",
 }
 _SEMANTIC_PAYLOAD_KEYS = tuple(_SEMANTIC_PAYLOAD_KEY_DEFAULTS)
 # 断言真形态字段（时序/轮询参数，运行时缺省 timeout 3000 / interval 200，

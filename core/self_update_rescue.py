@@ -198,7 +198,7 @@ def load_rescue_state(update_dir: Path) -> dict:
     try:
         raw = json.loads(_state_path(update_dir).read_text(encoding="utf-8"))
         return raw if isinstance(raw, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
 
 

@@ -56,6 +56,7 @@ from core.self_update import (
     QUERY_TIMEOUT_S,
     STATUS_PATH,
     UPDATE_DIR,
+    QueryError,
     UpdateConfig,
     UpdateLock,
     append_audit,
@@ -2702,9 +2703,12 @@ def apply_framework(ctx: ApplyContext) -> dict:
     # 行为不变）
     from core.self_update import FRAMEWORK_REPO
 
-    release = fetch_latest_release(
-        FRAMEWORK_REPO, http_get=ctx.http_get,
-        proxy=(ctx.config.proxy if ctx.config else ""))
+    try:
+        release = fetch_latest_release(
+            FRAMEWORK_REPO, http_get=ctx.http_get,
+            proxy=(ctx.config.proxy if ctx.config else ""))
+    except QueryError as e:
+        raise ApplyError("preflight", f"远端 latest 查询失败: {e}") from e
     target = release.tag_name
     if not is_newer(target, local.version):
         # 幂等跳过（2026-11-30 用户裁决）：目标已在本地 → 按「跳过换装」

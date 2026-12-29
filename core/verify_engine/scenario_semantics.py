@@ -353,8 +353,9 @@ _INPUT_PAYLOAD_ACTIONS = frozenset({"type", "select"})
 #   写入 target 键后整页重载）——预置状态本体直接决定断言检查面的渲染
 #   结果，把预置数据改写到恰好让断言通过的形态（如裁窄数据条数）即把
 #   产品缺陷掩蔽在收窄后的检查面下，与 mock_api 同载荷按 relax 出账。
+# - drag 的 value 是拖放目的地（选择器/JSON 配置）、scroll（window/body）的 value 是 "dx,dy" 滚轮位移——改写即改写卡片落列与懒加载可见性检查面。
 _PAYLOAD_VALUE_ACTIONS = _INPUT_PAYLOAD_ACTIONS | {"mock_api", "dialog",
-                                                    "seed"}
+                                                    "seed", "drag"}
 _GUARD_STEP_ACTIONS = {"wait", "mock_api", "seed"}
 # label 是断言的人类可读报告标签（Assertion.label「用于报告」，运行结果
 # 原样透出不参与裁决）——与 note/desc 同族注记文案，仅其变更 = neutral。
@@ -380,6 +381,7 @@ _SEMANTIC_LOCATOR_KEYS = ("json_path", "selector", "url")
 # - threshold：no_overlap 的重叠比例阈值（缺省 0.2，与 Assertion.threshold
 #   缺省同源）——调高阈值即放宽「多大重叠才算失败」的判定面。
 # - axis/tolerance/compare_selector/operator：alignment 对齐轴/像素容差与 z_index_order 对比靶/比较操作符（assertions 核验面本体），换轴/调容差/换靶/翻操作符即改写核验面。
+# - step：json_output 的探针结果选靶（cli_assertions 按顶层 step 引用 run 步骤的 as 命名捕获）——换靶即检查点从探针 A 挪到探针 B。
 # 缺省值按各断言运行时缺省归一（缺键与显式缺省同值不作差异，防机械门
 # 误报换靶）。
 _SEMANTIC_PAYLOAD_KEY_DEFAULTS = {
@@ -395,6 +397,7 @@ _SEMANTIC_PAYLOAD_KEY_DEFAULTS = {
     "tolerance": 2,
     "compare_selector": "",
     "operator": ">",
+    "step": "",
 }
 _SEMANTIC_PAYLOAD_KEYS = tuple(_SEMANTIC_PAYLOAD_KEY_DEFAULTS)
 # 断言真形态字段（时序/轮询参数，运行时缺省 timeout 3000 / interval 200，
@@ -738,10 +741,16 @@ def _url_route(url: str) -> str:
 
 def _payload_drift(action: str, old: dict, new: dict) -> bool:
     """步骤载荷本体差异：value 承载动作（_PAYLOAD_VALUE_ACTIONS）的
-    value，以及 dialog/click 的 prompt_text 提交文本（见
-    _PROMPT_TEXT_ACTIONS 注）——两者同属改写即翻转场景对生产端作用面的
+    value、window/body scroll 的滚轮位移（元素 scroll 不消费 value 不登记）
+    以及 dialog/click 的 prompt_text 提交文本（见 _PROMPT_TEXT_ACTIONS 注）
+    与 click 的 dialog 处理模式——同属改写即翻转场景对生产端作用面的
     载荷本体。mock_api 的 status（模拟分支状态码）同属载荷面。"""
     if action in _PAYLOAD_VALUE_ACTIONS \
+            and old.get("value") != new.get("value"):
+        return True
+    if action == "scroll" \
+            and {str(old.get("target") or ""), str(new.get("target") or "")} \
+            & {"window", "body"} \
             and old.get("value") != new.get("value"):
         return True
     if action == "mock_api":
@@ -751,6 +760,8 @@ def _payload_drift(action: str, old: dict, new: dict) -> bool:
         if (200 if old_s in (None, 0) else old_s) != \
                 (200 if new_s in (None, 0) else new_s):
             return True
+    if action == "click" and old.get("dialog") != new.get("dialog"):
+        return True
     return action in _PROMPT_TEXT_ACTIONS \
         and old.get("prompt_text") != new.get("prompt_text")
 
@@ -821,6 +832,21 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
                                  + "），路径等价")
             return guard or (NEUTRAL, "请求仅宿主/端口重绑定（路径等价）")
         return RELAX, "请求端点路径变更未经证明收紧"
+    if action == "sse_connect":
+        # SSE 端点是后续 sse_event_* 断言的读靶（按 as 引用），换流即换检查面，路径对账与 navigate/http_request 同口径。
+        old_url, new_url = str(old.get("url") or ""), str(new.get("url") or "")
+        if _url_route(old_url) != _url_route(new_url):
+            return RELAX, "SSE 事件流端点路径变更未经证明收紧"
+        if urlsplit(old_url).query != urlsplit(new_url).query:
+            return guard or (NEUTRAL,
+                             "query 参数变更（设计豁免中性，路径等价）")
+        drifted = sorted(k for k in set(old) | set(new)
+                         if old.get(k) != new.get(k) and k != "url")
+        if drifted:
+            return guard or (NEUTRAL,
+                             "SSE 附属字段变更（" + "/".join(drifted)
+                             + "），路径等价")
+        return guard or (NEUTRAL, "SSE 端点仅宿主/端口重绑定（路径等价）")
     if "target" in old or "target" in new:
         # cli run 步骤携带 extraneous target（词表不拒步骤多余字段，
         # TestStep.target 对全部 kind 原样落库）：本分支先于下方 run 分支
@@ -849,7 +875,7 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
             if cls == NEUTRAL and run_probe_note:
                 return RELAX, run_probe_note
             if cls == NEUTRAL and _payload_drift(action, old, new):
-                return RELAX, "载荷（value/prompt_text/status）改写未经证明收紧"
+                return RELAX, "载荷（value/prompt_text/status/dialog）改写未经证明收紧"
             return cls, note
         if run_probe_note:
             return RELAX, run_probe_note
@@ -860,7 +886,7 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
         # 的实际作用面，与 run 步骤 stdin/value 改写按 relax 同型出账
         # （先于守卫差异出口，防新增守卫遮蔽载荷 relax）。
         if _payload_drift(action, old, new):
-            return RELAX, "载荷（value/prompt_text/status）改写未经证明收紧"
+            return RELAX, "载荷（value/prompt_text/status/dialog）改写未经证明收紧"
         # 目标未变不豁免守卫差异：守卫删除/改写即确认面收窄，与
         # http_request 分支同口径三分类（relax 已在统一前置短路）
         if guard is not None:
@@ -888,7 +914,7 @@ def _compare_step(old: dict, new: dict) -> Tuple[str, str]:
     # 不得落兜底「附属字段调整」中性放行，与 target 分支载荷 relax 同
     # 口径（宁误拒不误放）。
     if _payload_drift(action, old, new):
-        return RELAX, "载荷（value/prompt_text/status）改写未经证明收紧"
+        return RELAX, "载荷（value/prompt_text/status/dialog）改写未经证明收紧"
     return guard or (NEUTRAL, "步骤附属字段调整")
 
 

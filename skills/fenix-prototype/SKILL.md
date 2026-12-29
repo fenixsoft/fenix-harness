@@ -183,7 +183,7 @@ python3 skills/fenix-prototype/scripts/proto_serve.py \
   多页原型 MUST **逐页列出**每个页面的完整地址（首页 + 每个内页各一行），不得
   只给首页让用户自行推导内页路径。每行地址都必须已经经过 HTTP 200 探测。
 
-用户在浏览器批注（点选区块 → 输入意见 → 提交；优先解析到最近的 `data-proto-id` 锚，点在未打锚的 DOM 上时退回 CSS selector 寻址），批注经
+用户在浏览器批注（点选区块 → 输入意见 → 提交；优先解析到最近的 `data-proto-id` 锚，点在未打锚的 DOM 上时退回 CSS selector 寻址。按住 **Alt** 点选可下钻到被点文字所在的最小元素（`<a>` / `<em>` / 单个 `<p>` 等，按 CSS selector 寻址），按住 **Shift** 则选更外一层；面板左上角手柄可向左上拖动改变大小，拖高后输入框自动吃满剩余高度，尺寸记入 localStorage），批注经
 dashboard API 落回 `<原型目录>/feedback.json`；批注端点不可达时（如 file:// 直接
 打开）批注器降级为本地导出 JSON，用户把导出文件交给 agent 拷贝回原型目录同名
 位置即可回流。
@@ -204,7 +204,10 @@ dashboard API 落回 `<原型目录>/feedback.json`；批注端点不可达时�
 
 4. 引导用户刷新复看。每轮修订后 MUST **重新跑** `proto_serve.py --round <N+1>` 算出
    新轮次的完整地址，并把**首页与每个内页的完整 URL 逐行贴给用户**（批注自动带
-   新轮次号）。MUST NOT 写「请带 `?proto_round=N+1` 打开」「请把地址里的轮次改成
+   新轮次号）。`proto_serve.py` 在算第 N 轮地址时会把 `round < N` 的批注归档到
+   `<原型目录>/feedback.round-<n>.json`（`feedback.json` 只留当前轮，面板列表随之为空，
+   **每轮从干净开始**；历史轮次仍在归档文件里，agent 回看用 `round` 字段），输出 JSON
+   的 `archived` 字段带迁移计数。MUST NOT 写「请带 `?proto_round=N+1` 打开」「请把地址里的轮次改成
    N」之类让用户自己改 URL 的话——改 URL 是 agent 的事，不是用户的事；对外交付时
    主机：端口按 §4「对外交付地址」替换；
 5. 循环直至用户明示认可（§6）。迭代全程会话内完成，MUST NOT 依赖异步审批流；

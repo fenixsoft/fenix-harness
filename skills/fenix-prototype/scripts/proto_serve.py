@@ -158,6 +158,26 @@ def main(argv: list[str] | None = None) -> int:
                      pretty=args.pretty)
     page = "index.html" if (proto_dir / "index.html").is_file() else pages[0]
 
+    # 每轮从干净开始（2026-12-29 批注功能调整）：算第 N 轮地址时，把
+    # round < N 的批注归档到 feedback/archive-rN.json，feedback.json 只留
+    # 当前轮，面板「已提交意见」随之为空。归档语义单源 uidebug_io.archive_feedback
+    # （两级锁 + 先落归档再清源，失败则源文件不动）。≤1 轮无历史不动盘；
+    # 归档异常不阻断交付地址（旧 dashboard 或手工形态的文件），仅在输出中
+    # 附 archived 字段告知
+    archived: dict = {}
+    if args.round > 1 and (proto_dir / "feedback.json").is_file():
+        # uidebug_io 在框架仓 core/ 下：仓根入 sys.path（本脚本随 skills/ 分发，
+        # parents[3] 即仓根；不可导入时按异常分支尽力而为）
+        import sys as _sys
+        _repo_root = Path(__file__).resolve().parents[3]
+        if (_repo_root / "core" / "dashboard" / "uidebug_io.py").is_file():
+            _sys.path.insert(0, str(_repo_root))
+        try:
+            from core.dashboard.uidebug_io import archive_feedback
+            archived = archive_feedback(proto_dir, before_round=args.round)
+        except Exception as exc:  # noqa: BLE001 — 归档是尽力而为，不阻断地址交付
+            archived = {"error": str(exc)}
+
     config_path = Path.home() / ".config" / "fenix-harness" / "dashboard.yaml"
     tried: list[int] = []
     alive_ports: list[int] = []
@@ -204,7 +224,8 @@ def main(argv: list[str] | None = None) -> int:
                "dashboard": f"http://127.0.0.1:{port}", "port": port,
                "project": name, "spec": args.spec, "page": page,
                "proto_dir": str(proto_dir), "files": pages,
-               "round": args.round}, args.pretty)
+               "round": args.round,
+               "archived": archived}, args.pretty)
         return 0
     if validation_failures:
         port, status, url = validation_failures[0]

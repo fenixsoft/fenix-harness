@@ -146,8 +146,12 @@ def test_click_inside_anchored_block_resolves_to_anchor(manage_srv, chromium):
     assert entry["anchor"] == "demo-hero" and entry["anchor_kind"] == "proto-id"
     # selector 仍记到块内具体元素，供 agent 精确定位
     assert entry["selector"].startswith("#anchored")
-    # 落盘条目跨会话可见：刷新后列表由服务器整表加载
+    # 每轮从干净开始：同轮刷新后列表由服务器加载（含该轮条目）；
+    # 换到下一轮后列表为空，历史条目仍在 feedback.json（由 proto_serve 归档）
+    page.reload(wait_until="networkidle")
+    page.locator(".fpa-item", has_text="整个区块的意见").wait_for()
     page.goto(f"http://127.0.0.1:{srv.port}/proto/proj-a/spec-x/?proto_round=2",
               wait_until="networkidle")
-    page.locator(".fpa-item", has_text="整个区块的意见").wait_for()
+    page.locator(".fpa-empty").wait_for()
+    assert _entries(proot)[0]["text"] == "整个区块的意见"
     page.close()

@@ -25,7 +25,7 @@ Open the annotation address the agent gives you, and the annotation panel sits i
 
 ### Hover highlighting: check the anchor, then click
 
-In annotation mode, moving the mouse highlights selectable regions with an orange border, and the orange tag in the top-left corner shows that region's anchor name: the prototype channel shows the `data-proto-id` anchor name, `bookmark-list` in the image below, or the CSS selector when the element has no anchor; the UI debug channel shows `tag#id`. The anchor name is the binding key between a comment and a page region; when the agent works through your feedback, it uses the anchor to pinpoint exactly which region you mean.
+In annotation mode, moving the mouse highlights selectable regions with an orange border, and the orange tag in the top-left corner shows that region's anchor name: the prototype channel shows the `data-proto-id` anchor name, `bookmark-list` in the image below, or the CSS selector when the element has no anchor; the UI debug channel shows `tag#id`. Hold **Alt** while clicking to drill down to the smallest element under the text (a link, an emphasized phrase, a single paragraph), or **Shift** to pick one level up, on both channels. The handle in the panel's top-left corner drags up and left to enlarge the panel; once it is tall enough the input box fills the remaining height, which suits long comments, and the size is remembered. The anchor name is the binding key between a comment and a page region; when the agent works through your feedback, it uses the anchor to pinpoint exactly which region you mean.
 
 ![On hover a region is highlighted in orange, with the top-left tag showing the anchor name](../../images/16-proto-hover.png)
 

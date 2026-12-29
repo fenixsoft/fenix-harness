@@ -71,6 +71,9 @@
     return l.indexOf("en") === 0 ? "en" : "zh";
   })();
   var EN = {
+    "拖动左上角调整面板大小": "Drag the top-left corner to resize",
+    "拖动调整面板大小": "Drag to resize the panel",
+    "点选区块开始批注（按住 Alt 点选更精确的元素，Shift 选更外层）": "Pick a region to annotate (hold Alt for a finer element, Shift for a broader one)",
     "原型批注": "Prototype feedback", "界面调试批注": "Page feedback",
     "浏览模式": "Browse mode", "批注模式": "Annotate mode",
     "点选页面中的区块开始批注（当前：未选择）": "Click a block on the page to start annotating (nothing selected yet)",
@@ -202,22 +205,56 @@
     return doFetch(url, opts);
   }
 
-  function resolveAnchor(node) {
-    // 两种模式共用一套选择逻辑：任意元素皆可为锚（批注器自身 UI 与 shadow
-    // host 除外）。uidebug 直接取被点元素；原型模式优先最近的带
-    // data-proto-id 祖先（锚是生成契约，稳定可读），没有带锚祖先时回退到
-    // 被点元素本身、按 CSS selector 寻址——未打锚的 DOM 也能批注，而不是
-    // 报「该区域没有锚」把人挡回去（与 uidebug 同款能力，anchor_kind 区分）
+  // 选择精度三档（Alt / Shift 修饰键临时切换，无需改面板状态）：
+  //   默认     —— 原型模式取最近的带 data-proto-id 祖先（锚是生成契约，agent
+  //               回流按锚定位）；uidebug 取被点元素
+  //   Alt      —— 精确：取被点元素本身；若点击处有更小的子元素（浏览器按
+  //               坐标命中最深的元素），再下钻到最小的块级 / 文本容器
+  //   Shift    —— 更粗：在默认结果上再向上取一层祖先（整块 → 整段）
+  // 两种模式共用一套逻辑；批注器自身 UI 与 shadow host 永远不可选
+  function smallestAt(x, y) {
+    // 精确下钻：先按坐标找文本插入点（caretPositionFromPoint 标准 API，
+    // caretRangeFromPoint WebKit 回退），命中真实文本节点则取其父元素
+    // （能选到 <em>/<strong>/<a>/<span> 这类内联片段，ev.target 给不出）；
+    // 没有文本命中（点在 padding / 空白）则在命中层叠里取最深的、含
+    // 被点容器的子元素；两者都无则回落 ev.target
+    var self = function (n) { return n === highlight || n === shadowHost || (panel && (panel.contains(n) || n === panel)); };
+    var doc = document;
+    if (doc.caretPositionFromPoint) {
+      var pos = doc.caretPositionFromPoint(x, y);
+      if (pos && pos.offsetNode && pos.offsetNode.nodeType === 3) {
+        var pe = pos.offsetNode.parentElement;
+        if (pe && !self(pe)) return pe;
+      }
+    } else if (doc.caretRangeFromPoint) {
+      var rng = doc.caretRangeFromPoint(x, y);
+      if (rng && rng.startContainer && rng.startContainer.nodeType === 3) {
+        var pe2 = rng.startContainer.parentElement;
+        if (pe2 && !self(pe2)) return pe2;
+      }
+    }
+    var stack = doc.elementsFromPoint(x, y).filter(function (n) { return !self(n); });
+    return stack.length ? stack[stack.length - 1] : null;
+  }
+  function resolveAnchor(node, x, y, altKey, shiftKey) {
     if (!node || node.nodeType !== 1) return null;
     if (node === highlight || node === shadowHost) return null;
     if (panel && (panel.contains(node) || node === panel)) return null;
+    if (altKey && typeof x === "number") {
+      var leaf = smallestAt(x, y);
+      if (leaf && leaf !== document.body && leaf !== document.documentElement) return leaf;
+    }
     if (UIDEBUG) return node;
-    var cur = node;
+    var cur = node, hit = null;
     while (cur && cur !== document.body) {
-      if (cur.getAttribute && cur.getAttribute(ANCHOR_ATTR)) return cur;
+      if (!hit && cur.getAttribute && cur.getAttribute(ANCHOR_ATTR)) hit = cur;
       cur = cur.parentNode;
     }
-    return node;
+    var target = hit || node;
+    if (shiftKey && target.parentNode && target.parentNode !== document.body) {
+      target = target.parentNode;
+    }
+    return target;
   }
 
   function anchorOf(node) {
@@ -306,6 +343,10 @@
 
   // ── 面板（意见输入 + 意见列表）──────────────────────────────────────
   var panel = el("div", "fpa-panel");
+  var resizer = el("div", "fpa-resizer");
+  resizer.title = t("拖动左上角调整面板大小");
+  resizer.setAttribute("aria-label", t("拖动调整面板大小"));
+  panel.appendChild(resizer);
   var head = el("div", "fpa-head");
   var title = el("strong", null, UIDEBUG ? t("界面调试批注") : t("原型批注"));
   // 按钮文案 = 点一下可切到的模式（初始浏览模式 → 显示「批注模式」）
@@ -317,7 +358,7 @@
   head.appendChild(modeBtn);
   head.appendChild(collapseBtn);
 
-  var targetLine = el("div", "fpa-target", t(state.annotateMode ? "点选页面中的区块开始批注（当前：未选择）"
+  var targetLine = el("div", "fpa-target", t(state.annotateMode ? "点选区块开始批注（按住 Alt 点选更精确的元素，Shift 选更外层）"
                                                  : "浏览模式：页面可正常点击；点「批注模式」后点选区块开始批注"));
   var textarea = el("textarea", "fpa-input");
   textarea.placeholder = t("输入意见，如：表格这里要加筛选");
@@ -429,7 +470,11 @@
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       return resp.json();
     }).then(function (data) {
-      renderServerList((data && data.feedback) || []);
+      // 每轮从干净开始：列表只显示当前轮次的批注（历史轮次由 proto_serve.py
+      // --round N 在算地址时归档到 feedback/archive-rN.json，uidebug 通道由
+      // wrapper 页加载时归档）；筛选在客户端做，兼容旧 dashboard
+      var all = (data && data.feedback) || [];
+      renderServerList(all.filter(function (a) { return !a.round || a.round === state.round; }));
     }).catch(function (err) {
       clearTimeout(timer);
       if (err && err.name === "AbortError") {
@@ -677,6 +722,49 @@
     });
   }
 
+  // ── 面板尺寸：拖左上角手柄，向左上方向拉伸；右下角锚定不动。
+  // 高度超过阈值进入「tall」形态：输入框吃掉剩余高度（长文输入），列表
+  // 自带滚动；尺寸记入 localStorage，刷新后保持
+  var SIZE_KEY = "fenix-annotator-panel-size";
+  function applyPanelSize(w, h) {
+    w = Math.max(260, Math.min(w, window.innerWidth - 24));
+    h = Math.max(120, Math.min(h, window.innerHeight - 24));
+    panel.style.width = w + "px";
+    panel.style.height = h + "px";
+    panel.classList.toggle("tall", h >= 360);
+  }
+  (function () {
+    var savedSize = null;
+    try { savedSize = JSON.parse(localStorage.getItem(SIZE_KEY) || "null"); } catch (e) {}
+    if (savedSize && savedSize.w && savedSize.h) applyPanelSize(savedSize.w, savedSize.h);
+  })();
+  (function () {
+    var startX = 0, startY = 0, startW = 0, startH = 0, dragging = false;
+    resizer.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0) return;
+      dragging = true; startX = ev.clientX; startY = ev.clientY;
+      startW = panel.getBoundingClientRect().width; startH = panel.getBoundingClientRect().height;
+      resizer.setPointerCapture(ev.pointerId);
+      ev.preventDefault(); ev.stopPropagation();
+    });
+    resizer.addEventListener("pointermove", function (ev) {
+      if (!dragging) return;
+      // 面板右下角锚定：向左拖增大宽度，向上拖增大高度
+      applyPanelSize(startW + (startX - ev.clientX), startH + (startY - ev.clientY));
+      ev.preventDefault(); ev.stopPropagation();
+    });
+    function endDrag(ev) {
+      if (!dragging) return;
+      dragging = false;
+      var r = panel.getBoundingClientRect();
+      try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w: Math.round(r.width), h: Math.round(r.height) })); } catch (e) {}
+      refreshHighlight();
+      ev.preventDefault(); ev.stopPropagation();
+    }
+    resizer.addEventListener("pointerup", endDrag);
+    resizer.addEventListener("pointercancel", endDrag);
+  })();
+
   submitBtn.addEventListener("click", submit);
   cancelEditBtn.addEventListener("click", function () {
     setEditing(null);
@@ -687,7 +775,7 @@
   // ── 全局交互（批注模式拦截点击，浏览模式放行）──────────────────────
   document.addEventListener("mousemove", function (ev) {
     if (!state.annotateMode) return;
-    hoveredNode = resolveAnchor(ev.target);
+    hoveredNode = resolveAnchor(ev.target, ev.clientX, ev.clientY, ev.altKey, ev.shiftKey);
     if (hoveredNode) { moveHighlight(hoveredNode); highlight.style.display = "block"; }
     else { highlight.style.display = "none"; }
   }, true);
@@ -701,7 +789,7 @@
     // shadow 隔离下面板内点击的 ev.target 被重定向为 host 元素（光 DOM
     // 降级形态仍走 panel.contains）；两者都在 preventDefault 之前排除
     if (ev.target === shadowHost || panel.contains(ev.target)) return;
-    var node = resolveAnchor(ev.target);
+    var node = resolveAnchor(ev.target, ev.clientX, ev.clientY, ev.altKey, ev.shiftKey);
     ev.preventDefault();
     ev.stopPropagation();
     if (!node) { setStatus(t("该区域没有 ") + ANCHOR_ATTR + t(" 锚，请点选带锚的关键区块"), true); return; }
@@ -768,6 +856,17 @@
     ".fpa-highlight-label{position:absolute;top:-20px;left:0;font:12px/20px monospace;",
     "background:#fa8c16;color:#fff;padding:0 6px;border-radius:2px;white-space:nowrap;}",
     ".fpa-panel{position:fixed;right:12px;bottom:12px;width:300px;z-index:2147483647;",
+    "min-width:260px;min-height:120px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);",
+    "display:flex;flex-direction:column;}",
+    ".fpa-resizer{position:absolute;left:0;top:0;width:16px;height:16px;cursor:nwse-resize;",
+    "touch-action:none;border-top-left-radius:8px;",
+    "background:linear-gradient(135deg,transparent 0 46%,#c7c7c7 46% 54%,transparent 54% 64%,#c7c7c7 64% 72%,transparent 72%);}",
+    ".fpa-resizer:hover{background:linear-gradient(135deg,transparent 0 46%,#fa8c16 46% 54%,transparent 54% 64%,#fa8c16 64% 72%,transparent 72%);}",
+    ".fpa-body{flex:1 1 auto;min-height:0;overflow:auto;}",
+    ".fpa-list{flex:0 0 auto;}",
+    ".fpa-panel.tall .fpa-body{overflow:hidden;}",
+    ".fpa-panel.tall .fpa-input{flex:1 1 auto;height:auto;resize:none;}",
+    ".fpa-panel.tall .fpa-list{max-height:160px;overflow:auto;}",
     "background:#fff;border:1px solid #d9d9d9;border-radius:8px;",
     "box-shadow:0 4px 16px rgba(0,0,0,.18);font:13px/1.5 -apple-system,sans-serif;color:#333;}",
     ".fpa-head{display:flex;align-items:center;gap:6px;padding:8px 10px;",
@@ -775,7 +874,7 @@
     ".fpa-spacer{flex:1;}",
     ".fpa-body{padding:10px;display:flex;flex-direction:column;gap:8px;}",
     ".fpa-target{color:#666;font-size:12px;}",
-    ".fpa-input{width:100%;box-sizing:border-box;height:56px;resize:vertical;",
+    ".fpa-input{width:100%;box-sizing:border-box;height:56px;min-height:56px;resize:vertical;",
     "border:1px solid #d9d9d9;border-radius:4px;padding:6px;font:inherit;color:#333;}",
     ".fpa-row{display:flex;gap:8px;}",
     ".fpa-btn{font:inherit;font-size:12px;border:1px solid #d9d9d9;background:#fff;",

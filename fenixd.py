@@ -2986,12 +2986,16 @@ class FenixDaemon:
     def _parse_history_ts(raw) -> Optional[float]:
         """解析 restart_history 条目的 ``ts``（ISO8601；容忍 Z 后缀与 epoch 数值）。
 
-        无法解析返回 None（调用方按「该条忽略」处理，不抛异常）。
+        无法解析（含数值溢出/非有限值）返回 None（调用方按「该条忽略」处理，不抛异常）。
         """
         if isinstance(raw, bool):
             return None
         if isinstance(raw, (int, float)):
-            return float(raw)
+            try:
+                value = float(raw)
+            except OverflowError:
+                return None
+            return value if math.isfinite(value) else None
         # SPEC-B 批②：解析收拢 parse_ts（唯一入口，失败返回 None）。存量
         # 写入方恒为 aware（datetime.now(timezone.utc).isoformat()，1670 行）
         # 或 epoch 数值；naive 防御分支解读跟齐唯一策略（naive→本地）。
@@ -3000,9 +3004,15 @@ class FenixDaemon:
 
     @staticmethod
     def _history_streak(rec: dict) -> int:
-        """读一条历史记录的 self_triggered_streak，缺失/非法按 0（该条忽略该字段）。"""
+        """读一条历史记录的 self_triggered_streak，缺失/非法（含非有限值）按 0（该条忽略该字段）。"""
         value = rec.get("self_triggered_streak", 0)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            return 0
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            return 0
+        if not finite:
             return 0
         return int(value)
 
@@ -3029,14 +3039,18 @@ class FenixDaemon:
                 continue
             if not isinstance(rec, dict):
                 continue
-            ts = self._parse_history_ts(rec.get("ts"))
+            try:
+                ts = self._parse_history_ts(rec.get("ts"))
+                streak = self._history_streak(rec)
+            except (OverflowError, ValueError):  # 数值极端形态按该条忽略
+                continue
             if ts is None:
                 continue
             entries.append(
                 {
                     "ts": ts,
                     "self_triggered": bool(rec.get("self_triggered", False)),
-                    "self_triggered_streak": self._history_streak(rec),
+                    "self_triggered_streak": streak,
                 }
             )
         cutoff = now - self._RESTART_HISTORY_KEEP_SECONDS

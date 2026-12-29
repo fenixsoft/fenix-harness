@@ -307,7 +307,8 @@ def build_rescue_task(root: Path, reason: dict, st: Optional[dict]) -> str:
         # 单引号时后者直接语法错误
         cd_cmd = f'cd /d "{parent_s}"'
         root_arg = f'"{root_s}"'
-        cli_apply = "python bin\\fenix_update.py apply"
+        update_py = f'"{root_s}\\bin\\fenix_update.py"'
+        cli_apply = f"python {update_py} apply"
         relaunch = (
             "5. **自动拉起各 daemon**：删除第 2 步写的全部 .fenix\\stop 旗标 → NSSM 重启\n"
             "   循环里的 supervisor 自动拉起新 daemon"
@@ -319,7 +320,7 @@ def build_rescue_task(root: Path, reason: dict, st: Optional[dict]) -> str:
             "   会弹 UAC，请用户批准）→ 验证 http://127.0.0.1:8787 返回 HTTP 200。")
         curl_cli = "curl.exe"
         final_check = (
-            "9. **终验**：`python bin\\fenix_update.py check` 框架与插件均「已是最新」；\n"
+            f"9. **终验**：`python {update_py} check` 框架与插件均「已是最新」；\n"
             "   daemon 与 dashboard 服务均 RUNNING。")
         result_path = "%USERPROFILE%\\.fenix\\update\\rescue-result.md"
         obstacle_example = "如 UAC 长时间无人批准"
@@ -351,7 +352,8 @@ def build_rescue_task(root: Path, reason: dict, st: Optional[dict]) -> str:
             "   `systemctl stop fenix-harness-<项目名>.service --no-block` 补停。")
         cd_cmd = f"cd {shlex.quote(parent_s)}"
         root_arg = shlex.quote(root_s)
-        cli_apply = "python3 bin/fenix_update.py apply"
+        update_py = shlex.quote(f"{root_s}/bin/fenix_update.py")
+        cli_apply = f"python3 {update_py} apply"
         relaunch = (
             "5. **自动拉起各 daemon**：删除第 2 步写的全部 .fenix/stop 旗标 → 逐项目\n"
             "   `systemctl start fenix-harness-<项目名>.service` 拉起（旗标退出后 unit 已"
@@ -364,7 +366,7 @@ def build_rescue_task(root: Path, reason: dict, st: Optional[dict]) -> str:
             "   → 验证 http://127.0.0.1:8787 返回 HTTP 200。")
         curl_cli = "curl"
         final_check = (
-            "9. **终验**：`python3 bin/fenix_update.py check` 框架与插件均「已是最新」；\n"
+            f"9. **终验**：`python3 {update_py} check` 框架与插件均「已是最新」；\n"
             "   daemon 与 dashboard unit 均 active（`systemctl is-active` 逐条确认）。")
         result_path = "~/.fenix/update/rescue-result.md"
         obstacle_example = "如 sudo 长时间无法获得授权"

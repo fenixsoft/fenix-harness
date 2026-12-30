@@ -382,6 +382,7 @@ _SEMANTIC_LOCATOR_KEYS = ("json_path", "selector", "url")
 #   缺省同源）——调高阈值即放宽「多大重叠才算失败」的判定面。
 # - axis/tolerance/compare_selector/operator：alignment 对齐轴/像素容差与 z_index_order 对比靶/比较操作符（assertions 核验面本体），换轴/调容差/换靶/翻操作符即改写核验面。
 # - step：json_output 的探针结果选靶（cli_assertions 按顶层 step 引用 run 步骤的 as 命名捕获）——换靶即检查点从探针 A 挪到探针 B。
+# - response：api 断言的响应捕获选靶（api_assertions._resolve_response 按顶层 response 引用 http_request/sse 捕获，缺省 _latest）——换靶即检查点从捕获 A 挪到捕获 B。
 # 缺省值按各断言运行时缺省归一（缺键与显式缺省同值不作差异，防机械门
 # 误报换靶）。
 _SEMANTIC_PAYLOAD_KEY_DEFAULTS = {
@@ -398,6 +399,7 @@ _SEMANTIC_PAYLOAD_KEY_DEFAULTS = {
     "compare_selector": "",
     "operator": ">",
     "step": "",
+    "response": "_latest",
 }
 _SEMANTIC_PAYLOAD_KEYS = tuple(_SEMANTIC_PAYLOAD_KEY_DEFAULTS)
 # 断言真形态字段（时序/轮询参数，运行时缺省 timeout 3000 / interval 200，

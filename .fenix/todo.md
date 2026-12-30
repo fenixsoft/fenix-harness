@@ -1988,7 +1988,7 @@
   - 建议：人工在收尾分类点补「exit_code≠0 且尾部 assistant 为 <synthetic> 时改记 failed 或 partial」小改，使失败统计不依赖自查信号兜底；三条存量告警比照 12-02 批量清账先例核对后销账。
 
 - **token_budget告警4条全指向已终态spec空挂，终态联动收口缺口持续**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：token 预算三档告警（cost-observability 域入库能力，按 spec 累计 input token 触发 80%/95% 档位提醒）4 条全部 pending 空挂，指向的三个 spec 均已终态（pushed）——narrow-review-fix-loop 的两条已挂约 4.8 天（摘要超龄提醒 2 条即此），add-iv-workstation-flavors 一条已挂约 8.4 天。复发敞口=每次 spec 消耗大预算后交付，档位告警都以「问题已终态、告警不灭」收尾。
   - 证据：告警台账实测该族 pending 恰 4 条：f77ce27a0d8b（12-14T14:18Z，spec add-iv-workstation-flavors 81.44M/100M 80% 档）、4025e2ab1835（12-18T05:01Z，spec narrow-review-fix-loop 94.13M 即 94%）与 ff23572208b8（12-18T05:10Z，同 spec 95.83M 即 96% 近满档）、7cd00c05d4f8（12-18T17:01Z，spec add-dashboard-shell-first-loading 88.09M）；三个 spec 均为既往 pushed 件、交付零损失，告警纯尾账。
   - 调查评估：重述 2026-12-21#可改进#2、2026-12-22#可改进#3（持续：告警零消费、龄期累积）。已核实事实：四条告警 id/created/预算数字与三个 spec 终态逐一度核。根因同前：token 预算档位告警按入库设计为「spec 级消耗提醒」，无「spec 终态迁移联动收口」出口——spec 已 pushed 后告警不核验关联对象终态，沿超期提醒循环空转。与存量关系：与「归档 spec 冻结告警不联动闭合」「散件链上悬置」同属「告警生命周期与终态无联动」家族，机制种子随保留清理蒸发后无重新登记。结论：一次联动小改加人工清账即可出清。

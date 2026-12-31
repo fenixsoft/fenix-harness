@@ -1,4 +1,4 @@
-<!-- knowledge: capability=test-regression-execution rev=1 sources=spec/archive/2026-09-25-add-test-regression-tab -->
+<!-- knowledge: capability=test-regression-execution rev=2 sources=spec/archive/2026-09-25-add-test-regression-tab,spec/changes/add-regression-failure-signal -->
 
 # 全量回归执行与调度
 
@@ -19,3 +19,4 @@
 ## 溯源
 
 - 2026-09-25 add-test-regression-tab（spec/archive/2026-09-25-add-test-regression-tab） — 新增回归触发文件信号与单飞守卫、JUnit XML 解析与状态判定、last-run.json 快照契约、周期调度防重与主机级全量套件互斥
+- 2026-12-31 add-regression-failure-signal（spec/changes/add-regression-failure-signal/）：快照增顶层 trigger 来源标注字段（`scheduled` / `manual` / `code_fix`，None 不写键、缺省按 manual 解读），落账 / 去重 / 转绿关闭规则归 [regression-failure-signal](regression-failure-signal.md) 页

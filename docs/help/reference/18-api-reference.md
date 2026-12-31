@@ -1,6 +1,6 @@
 # API 参考
 
-> 最后更新：2026-12-21 ｜ 适用版本：≥ v0.2.31
+> 最后更新：2026-12-31 ｜ 适用版本：≥ v0.2.31
 
 本篇是 Dashboard Web 服务（127.0.0.1:8787）的 HTTP API 全量清单，逐端点列出路径、方法、关键参数与响应码，并说明它与命令行通道的边界；清单与 `core/dashboard/routes/` 各路由 mixin 的实际注册一一对应。CLI 篇是 `/fenix-*` skill 与 `bin/` 辅助脚本，面向 agent 会话与命令行操作，两者是不同的通道，除 `/fenix-approve` 等 skill 内部会经 API 触发动作外，无一一对应关系。
 
@@ -25,7 +25,7 @@
 | POST | `/api/project/describe` | body：项目描述 | AI 生成项目描述信息 |
 | GET | `/api/overview` | — | 跨项目状态统计 / 任务进度 / 问题 / 活跃运行；304 协商 |
 | GET | `/api/specs` | `?project=` | 某项目全部 SPEC 摘要 |
-| GET | `/api/specs/<spec>` | `?project=` | 单 SPEC 完整详情；404 不存在 |
+| GET | `/api/specs/<spec>` | `?project=` | 单 SPEC 完整详情（含 provenance 溯源五键）；404 不存在 |
 | GET | `/api/spec-doc` | `?project=&spec=&doc=<proposal\|design\|tasks>` | SPEC 文档原文；`{found, content}` |
 | POST | `/api/spec-error-clear` | `?project=&spec=` | 清除 SPEC error 字段（置空原子写回 STATE.md） |
 | POST | `/api/spec-priority` | `?project=&spec=`，body `{"priority": 1-9}` | 设置优先级；400 校验 / 404 |

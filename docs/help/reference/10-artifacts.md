@@ -1,6 +1,6 @@
 # 文件与数据地图
 
-> 最后更新：2026-12-16 ｜ 适用版本：≥ v0.2.31
+> 最后更新：2026-12-31 ｜ 适用版本：≥ v0.2.31
 
 本章给出 Fenix 项目的完整文件地图：状态、记录、日志与产物分别存在哪里，STATE.md 每个字段的含义，以及一张「出问题去哪查」的对照表。
 
@@ -86,6 +86,7 @@
 - implementer_run: <run-id|null>   # 最近实现者 run ID
 - tester_run: <run-id|null>        # 最近验证者 run ID
 - reviewer_run: <run-id|null>      # 最近方案评审 run ID（reviewing 态必有值）
+- provenance: <json|null>  # 溯源块（五键 JSON，含义见下方说明）
 - branch: <branch|null>    # 当前/最近 worktree 分支
 - error: <msg|null>        # 错误信息（阻塞原因/冻结原因）
 - depends_on: <null>       # 依赖的其它 spec
@@ -98,6 +99,8 @@
 - _token_warn_80: <bool>   # token 预算 80% 告警已发标记
 - _token_alert_100: <bool> # token 预算 100% 告警已发标记
 ```
+
+**溯源块（provenance）**：SPEC 注册时写入、实现 / 验证 run 收尾刷新，记录这条 SPEC 由哪个框架版本、哪一版提示词、哪份配置产出并验证。五个键：`harness_commit`（框架提交）、`agents_sha`（提示词文件聚合哈希）、`config_sha256`（项目配置内容哈希）在注册时定格；`model` / `provider` 随每次实现或验证 run 收尾刷新为该 run 实际使用的值（最近 5 次刷新历史随 `_provenance_history` 内部键保留）。任一键取不到时写 null，SPEC 详情页、验证报告与告警条目对同一取值口径同源展示。
 
 **内部字段（`_` 前缀）**：所有 `_` 前缀字段**无条件透传持久化**（`core/state_machine.py` 的序列化逻辑），完整集合以 `core/state_machine.py` 为准。可观测的关键项：
 

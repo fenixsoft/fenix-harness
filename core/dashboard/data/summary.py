@@ -1077,7 +1077,15 @@ def _spec_dep_sigs(proot: Path, spec_name: str, entry: dict, runs_sigs: dict) ->
     import core.dashboard.data as _facade
 
     if _facade.validated_spec_name(spec_name) is None:
-        return {"__entry__": _entry_fingerprint(entry)}
+        # 非法名早退仍补两处与 spec 名无关、拼接安全的 config 签名（与下方
+        # add 同源）：budget_effective/budget_max 依赖 config.yaml，配置变更
+        # 后签名须翻变（宁多勿漏）
+        for p in (_facade.USER_CONFIG_PATH, proot / ".fenix" / "config.yaml"):
+            sig = _stat_sig(p)
+            if sig is not None:
+                sigs[str(p)] = sig
+        sigs["__entry__"] = _entry_fingerprint(entry)
+        return sigs
     changes = proot / "spec" / "changes" / spec_name
 
     def add(p: Path):

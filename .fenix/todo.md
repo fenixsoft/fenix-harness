@@ -2549,6 +2549,7 @@
 
 ### 可改进
 - **[arbiter:add-spec] 秒挂死亡 run 的 worktree spec 锁未走终态释放**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：所有经历 provider 瞬断秒挂的 spec 都可能在 run 死亡后留下陈锁，陈锁卡死后续派发直至同因熔断冻结，把一次可自愈的瞬断放大为人工处置事件；本次 add-spec-provenance-block 冻结即直接后果。
   - 证据：锁 owner=impl-add-spec-provenance-block-1798705077-a1 于 08:18:15 以 429 终态失败归档（.fenix/runs/archive/impl-add-spec-provenance-block-1798705077-a1.jsonl 末行），但 08:23:16 至 08:33:11 daemon 日志（fenix-harness.log 33033-33054 行）每次 has_active_lock 均命中该锁；知识页 worktree-lock-terminal-release 规定失败类终态收尾即时释放。疑似终态释放钩子在秒挂/异常死亡（result-missing 归因路径，日志 33061 行 run_failure_attribution [result-missing]）收尾链路未触发，或释放按主 run_id 请求而锁 owner 登记为 attempt 后缀 id（-a1）致 owner 校验 no-op（locks.py 释放校验 owner 一致才 discard）。；触发 run_id=arbiter-add-spec-provenance-block-1798705991（签名 add-spec-provenance-block::redispatch_loop_detected，来源 chain-handoff:escalation-alert）
   - 调查评估：触发信号 redispatch_loop_detected（spec=add-spec-provenance-block）：'add-spec-provenance-block' 连续失败重试 3 轮已达上限（max_retries），自动重试终止——已冻结转人工处置。Arbiter 调查判定为框架缺口——修复涉及框架代码或产品面变更，超出处置白名单，记 todo 由自进化统一立项。
@@ -2614,12 +2615,14 @@
 
 ### 浪费
 - **停滞第42窗回升至34.1分钟，全窗零越线**
+  - 自进化：问题部分成立 / 建议部分合理 / — 不需要
   - 影响：窗口内 13 个 run 累计 API 停滞（单轮 API 往返等待超 60 秒的记账段）2043.8 秒约 34.1 分钟纯墙钟等待，为停滞序列第 42 窗（39/40/41 窗 19.9/5.7/6.8 分钟）的回升第一窗；零失败零金额损失，全部在成功 run 内被编排层吸收。
   - 证据：数据摘要第 6 节 13 行 api-stall 逐 run 相加得 2043.8 秒，与车道级日汇总六行（arbiter 87.4s+code-review 60.2s+evolution 841.8s+implementer 208.5s+planner-judge 400.5s+planner-plan 445.4s）精确自洽；抽最重 run evo-1798655422（自进化复核 run）档案终态 run_metrics（run 结束时写入档案的结构化计量行）逐字段吻合：latency_stalls=3、latency_max=222.9s、latency_stall_total_seconds=517.8s；全窗最长单轮 222.9 秒低于 300 秒升级线，api_round_stall_escalated（单轮停滞超 300 秒的人工升级信号）窗内零出现与之吻合；六车道日累计全部低于 30 分钟预算线，零车道预算告警。
   - 调查评估：在自进化复核、planner 双车道与实现车道多车道暴露。已核实事实：合计按逐 run 行相加重算、车道日汇总三方自洽、最重 run 档案终态行逐字段吻合；本窗总 run 数 30 中 19 成功，停滞 run 全部成功收尾。根因沿用多假说并存口径（网关排队/长上下文/本地网络/provider 限流，cost-observability 域既有留痕），本窗无新增归因证据，不预设。与存量关系：检测、记账与车道日预算三层（evo-add-lane-stall-daily-budget-accounting 交付，已归档入库）按设计工作；出口试验按 2026-11-14 修正口径（停滞合计连续回升两窗才动）本窗为回升第一窗，条件不成立。结论：回升留痕，零代码动作。
   - 建议：维持纯读侧不干预与「连续回升两窗」触发口径不动；下窗若再现回升，按 run_metrics 的 model 字段出停滞对照报告。
 
 - **429风暴五连败加冻结链，交付延迟约77分钟**
+  - 自进化：问题部分成立 / 建议部分合理 / — 不需要
   - 影响：add-spec-provenance-block（SPEC 溯源五键快照交付）首派即撞 bigmodel 429 账户级限流风暴：本地 15:38-16:33 五个 run 死于 429（直接花费约 2.2 美元）、一个已跑 189 轮的 planner-plan 被 frozen-terminated（spec 冻结时对在飞 run 的击杀终态，用量不可回溯）、两次冻结转人工与两次死亡 run 预算豁免，交付延迟约 77 分钟（首派 15:38 → 成功派 16:55）；此后 17:24 合回、17:58 归档入库，交付零损失。
   - 证据：五个失败 run 档案尾部形态一致「result: API Error: Request rejected (429) · [1302][您的账户已达到速率限制]→error: Exit code: 1」：planner-plan-add-spec-provenance-block-1798702728-a1（4 轮 8.1 秒 0.23 美元）、impl-add-spec-provenance-block-1798702728-a1（43 轮 141.7 秒 1.96 美元，有真实工作损耗）、planner-plan/impl-1798704034-a1 与 impl-1798705077-a1（各 1 轮 2-3 秒秒挂）；planner-plan-1798705077-a1 档案末行 frozen-terminated（by=admin 08:33:12，189 轮 1.2MB transcript，usage_missing=killed_without_cli_result），即 runs 统计「其他终态: 1」本体；日志链：08:01:03 同因重派熔断（同一失败指纹连续重派达上限即冻结转人工，fp=84986a40e3b7，streak=3）→ 08:18:15 连续 3 次秒挂进入 300 秒冷却（evo-add-instant-fail-cooldown-full-lane-gate 交付的全车道派发门）→ 08:33:11 Failed to create worktree ×2 加 All retries exhausted（fp=59c551238074）二次冻结；风暴信号落账：daemon_errors 信号 ×2（07:42 指纹 2d7bc4c5 复现 3 次、08:37 指纹 2ba00acc 复现 2 次）、repeated_failures（30 分钟内 3 次失败 run 信号）×3，其中 07:42 件唤起 Administrator run admin-global-1798702946（daemon_errors 处置 run），其处置终态未收口升级告警 b01d8194b707（07:57 落账）至今 handled=False 需人工。
   - 调查评估：在该 spec 实现首派暴露（spec 15:35 注册后约 3 分钟即撞限流窗）。已核实事实：五败 run 终态行与 429 文本、frozen-terminated 行、双熔断日志、预算豁免 ×2（预算豁免（死亡 run），_budget_exempt_runs=8/9，gave up 痕迹 6 条）、救回链逐一度核。根因四因叠加，出自 Administrator 处置 run admin-add-spec-provenance-block-1798707451（288 秒）自述并经本回顾独立核对——429 秒挂 × 单候选链 4xx 冷却快速连败（日志「all 1 candidates in switch/4xx cooldown」在证该角色链运行期有效候选仅 1 个）× 秒挂死亡 run 的 worktree spec 锁残留（既有 todo 2026-12-31#可改进#1 已登记的框架缺口，08:33 撞锁 gave up 实证）× Arbiter 解冻置回 implementing 未触发重派留孤儿态（见可改进单条）。编排救回面按设计工作：秒挂冷却、同因熔断、预算豁免、acquire 路径陈锁清扫（admin 实证两次创建前 0.2 秒自动释放）、复位直通道（处置 resolved 后框架自动复位并重派，08:55 重派成功：planner-plan 401 秒 2.79 美元 + impl 1334 秒 14.53 美元收尾，merge 5f499a7ab 17:24）。与存量关系：锁残留半边已由 arbiter gap todo 承载；429 期间零 provider switched 换道（与既往长跑 429 形态不同，瞬态秒挂下车道候选环未介入，假说未核实不预设）。结论：交付零损失，实损约 2.2 美元加 77 分钟延迟与一组告警噪音；风暴放大器（单候选链、锁残留、解冻落点）均为确定性可修框架面。
@@ -2630,66 +2633,77 @@
 
 ### 可改进
 - **strata-qwen4未注册引用进入13条角色模型链**
+  - 自进化：问题成立 / 建议部分合理 / — 不需要
   - 影响：用户级配置 /root/.fenix/config.yaml 于 12-31 22:35 被修改后，全部 13 个 agent 角色的模型链（agents.models.<role>.provider，角色到模型服务商的候选链）都引用了未注册 provider（模型服务商通道，注册表需含 name/baseurl/apikey）strata-qwen4——已注册 provider 仅 bigmodel.cn、deepseek；配置热加载（文件变更后不重启即生效的装载）即报 13 条 ERROR 与 13 条 provider_ref_invalid（未注册 provider 引用信号）全部 handled=False；各链运行期有效候选被裁剪，若某链全部条目未注册将按模型链不可用归因、该角色派发直接失效。
   - 证据：日志 14:35:11 同秒 13 条 ERROR（每角色一条，原文「引用了未注册的 provider（该元素运行期跳过…全部链条目未注册时该角色链判定为分配失效——派发按模型链不可用归因，不回落默认网关）: strata-qwen4」）与 13 条 provider_ref_invalid 信号（created 14:35:00-03Z 逐角色成对，原始链条目=["bigmodel.cn", "strata-qwen4"]，修复指引指向 config.yaml，全部 handled=False）；/root/.fenix/config.yaml 实测 mtime=12-31 22:35 且 grep 现存多处 strata-qwen4 链条目引用；同分钟日志「Configuration hot-reloaded (user/project config.yaml changed)」在证热加载触发；项目级 .fenix/config.yaml mtime=12-21 未变，变更源在用户级文件。
   - 调查评估：在配置装载面暴露（非 run 内）。已核实事实：13 条 ERROR 与 13 条信号一一对应、config.yaml mtime 与引用现状、热加载日志逐一度核；修改者与动机未核实（22:35 本地为人工作业时段，来源只能是人工编辑或 Dashboard 设置面）。根因：链条目新增 strata-qwen4 但 provider 注册表未同步登记，属半截配置编辑；检测面（provider 引用校验，provider-models 域既有能力）按设计即时捕获并留修复指引。与存量关系：本窗早间风暴「all 1 candidates」单候选态与本引用的关系未定——引用仅 22:35 装载在证、早间无装载错误在证，不能回溯早间链构成，两假说并存（链本就只有 bigmodel.cn 单条目；或当时已含未注册条目被运行期跳过），不预设。结论：确定性可修的配置错误加 13 条信号尾账，修复后同指纹告警按机制自动复位。
   - 建议：①在 /root/.fenix/config.yaml 为 strata-qwen4 补全 provider 注册（name/baseurl/apikey）或删除 13 处链条目引用，保存经热加载生效；②确认 13 条 provider_ref_invalid 信号随同指纹复位自动出清，未复位则人工清账；③顺带评估把已注册 deepseek 纳入关键角色链条目作第二候选（与浪费#2 建议同源）。
 
 - **Arbiter解冻落点置implementing致孤儿态**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：Arbiter（自主裁决 agent）对冻结 spec 的解冻动作把状态置回 implementing（实现中，无派发驱动的被动态）却不触发任何重派，spec 停在孤儿态（orphaned_state，有状态但无活动 run 也无派发驱动的停滞态），直到 Administrator 处置经复位直通道才能恢复——本窗风暴恢复被该缺口拖慢约 20 分钟（08:1x Arbiter 解冻 → 08:37 admin 处置 → 08:55 重派），每次冻结恢复链都会复用此成本。
   - 证据：Administrator 处置 run admin-add-spec-provenance-block-1798707451 处置 result 原文四因之一「Arbiter 解冻置回 implementing 却未触发重派 → 孤儿态」，处置建议段原文「Arbiter 解冻面建议收敛解冻落点（implementing 不应作为解冻态）」；时间线：同因重派熔断冻结（08:01）→ Arbiter 解冻（run arbiter-add-spec-provenance-block-1798705991，api-stall 行 stalls=1/87.4s）→ 孤儿态 → admin 处置 resolved 复位直通道（08:37 起 288 秒）→ 08:55 重派成功。
   - 调查评估：在 add-spec-provenance-block 冻结恢复链暴露，由 Administrator 处置记录首次成文（本窗新信息，既有 todo 未承载）。已核实事实：处置 result 原文与时间线逐一度核；「implementing 无驱动」与 self-evolution 域孤儿态探测语义吻合——孤儿探测最终会兜底重驱动，但探测节拍内的空转与二次 agent 成本可免。根因：解冻出口的状态落点选择不含派发触发语义（仅 ready/testing 等态有驱动通道，implementing 是被动中间态）。与存量关系：dispatch-scheduling 域已有「外部直写 STATE 的 testing 跃迁即时派发」通道，缺的是「解冻落点收敛到带驱动态」的约束；spec/changes/ 活跃区无承接 proposal（本窗复核）。结论：确定性可修的小改，冻结恢复链每次复用。
   - 建议：Arbiter 解冻出口把状态落点收敛到带派发驱动的态（如置回 ready 走既有重派通道），或解冻落点为 implementing 时即时触发一次派发；补「解冻 → N 分钟无派发」守卫测试。
 
 - **纯文本轮code-review三连窗，裁决车道再命中**
+  - 自进化：问题部分成立 / 建议部分合理 / — 不需要
   - 影响：纯文本轮离群维（无工具调用的模型回复轮，轮数>100 且占比>50%）本窗 2 个 run 命中：code-review（周期代码审查）车道 52.4% 构成该车道连续第三窗命中（12-30 55.3%、12-31 58.4%），planner-judge（验证裁决）车道 52.6% 同窗命中；收敛试验承接仍在 pending 队列滞留约 10 天，复发敞口为每窗多烧一轮演化复核注意力。
   - 证据：code-review-1798648294（夜间窗口档审查 run）档案终态 run_metrics turns=103/text_turns=54/model=glm-5.3-flash（52.4%，duration 426.6 秒成功收尾）；planner-judge-add-spec-provenance-block-1798709267-a1 turns=116/text_turns=61（52.6%，17:27 收尾的验证裁决 run）；.fenix/evolution/items.jsonl（自进化条目台账）实测 pending（等待人工接受状态）恰 20 条，承接条目 13671e92aead（纯文本收敛试验）、702feac3a0fc（轮成分观测）、47fcb6a6eddf（初筛口径标定）仍在队列。
   - 调查评估：在 code-review 夜间窗口档与验证裁决车道暴露，重述 2026-12-31#可改进#2（恶化：两连窗→三连窗，命中面再扩裁决车道）。已核实事实：两 run 终态行逐字段核对一致。归因未定、「初筛过敏 vs 输出形态」两裁向并存（12-31 窗已载：窗口档小 scope run 103 轮对 8 文件确属偏高；输出形态假说有 702feac3a0fc「近 8 次同型 run 6 次触发」旁证），不预设。与存量关系：响应规则（同车道两连窗即做模型对照与提示词收敛试验）触发条件 12-31 窗已达成、本窗第三窗，承接路径唯一在人工接受批次（pending 20 条实测，自动面无通道）。结论：触发线达成后连续第二窗无动作，应随 pending 批量裁决一并落。
   - 建议：随接受批次一并裁决 13671e92aead 与 47fcb6a6eddf（先定「初筛过敏 vs 输出形态」裁向）：认输出形态则执行 code-review 与 planner-judge 车道模型对照与提示词收敛试验，认阈值过敏则调初筛判据消除窗口档常态 run 误标。
 
 - **token_budget告警3条空挂约13天（恶化）**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：token 预算三档告警（cost-observability 域的 token_budget 升级告警）3 条空挂约 13 天无人处置：两条指向 narrow-review-fix-loop（input 累计 94%/96% 越线）、一条指向 add-dashboard-shell-first-loading（88%），比上窗登记的 12 天再恶化 1 天，人工面持续挂无效待办。
   - 证据：告警 4025e2ab1835 与 ff23572208b8（token_budget escalation，12-18T05:01/05:10 创建，narrow-review-fix-loop 累计 input 94.13M/95.83M 对预算 100M）与 7cd00c05d4f8（12-18T17:01，add-dashboard-shell-first-loading 88.09M/100M）实测 handled=False，即数据摘要超 24 小时提醒前三条本体；两 spec 目录仍在 spec/changes/ 活跃区（上窗已核实 tasks 全勾）。
   - 调查评估：重述 2026-12-31#可改进#3（恶化：12→13 天）。已核实事实：三条告警 id、handled 状态与摘要口径逐一度核。根因同前：token_budget 告警的联动收口挂在 spec 归档/软删除终态（admin-ops 域「SPEC 软删除/归档双通道联动关闭关联告警」交付的覆盖面），两 spec 全勾后滞留活跃区，告警无收口时机。与存量关系：归档是人工闸门，告警面与超龄催办机制均按设计工作；上窗建议（人工归档或直接清账）未执行。结论：一次归档动作即可让三条告警联动出清。
   - 建议：人工归档两个全勾 spec（归档联动自动关闭关联告警），或直接清账三条告警（注记指向全勾提交）。
 
 - **幻影自查告警剩1条挂约12天待终裁（恶化）**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：幻影成功自查告警（self_review_phantom_failure，产物侧 Exit code 1 判 failed 与 daemon 侧记账分叉的定性争议信号）剩余 1 条挂账约 12 天无人终裁，比上窗 11 天再恶化 1 天，持续空挂超龄提醒面。
   - 证据：告警 485850584fff（12-19T16:01 创建）指向裁决复核 run planner-judge-add-dashboard-shell-first-loading-1797609757-a1，实测 handled=False，即数据摘要超 24 小时提醒第 4 条本体；本窗 30 个 run 中零幻影自查新告警，零复发属窗内 provider 形态平静非防线生效。
   - 调查评估：重述 2026-12-31#可改进#5（恶化：11→12 天）。已核实事实：告警 id、指向 run、handled 状态逐一度核。根因同前：定性争议只能人工核对终裁（自省信号止于人工消费，框架无裁决桶），无人值守下持续老化。与存量关系：同族收尾分类缺口（runner.py 的 synthetic 判别面）是另一条线，本条只处置告警尾账半边；且上窗复核已对证据面作出修正——evo-1798646827 复核注明 #5「定性已可单方推定误报」，终裁材料已备，只差人工动作。结论：人工核对档案后按先例清账即可出清。
   - 建议：人工核对 1797609757-a1 档案尾部形态后终裁清账（确属幻影则注记清账、误报则改判清账，两向都止住超龄空转）。
 
 - **audit仲裁29条零消费约93天文件未创建**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：知识体检（knowledge audit，知识真相源周期巡检）的 29 条待人工仲裁疑点零消费持续，仲裁登记文件至今不存在，最长龄期约 93 天（12-30 提交口径 91 天加窗内 2 天），知识矛盾悬置持续无仲裁出口。
   - 证据：todo 现文案「29 条待人工仲裁（最长龄期 91 天）…（已降频为每周一拍、欠账仍在）」（提交 b3c583e1b，12-30 04:01）；仲裁文件 .fenix/knowledge_audit_arbitration.json（人工按 fingerprint/decision/decided_at/note 登记仲裁决定、框架检查点自动消费）ls 实测不存在；窗内零 audit 聚合提醒提交（降频节拍下本窗无拍），提醒噪音已止但欠账本体不动。
   - 调查评估：重述 2026-12-31#可改进#6（恶化：92→约 93 天）。已核实事实：仲裁文件存在性、提醒口径逐一度核。根因同前：仲裁只能由人工按指纹登记（框架仅负责聚合提醒与龄期计数），用户侧长期未执行，属人工闭环缺失非框架缺陷；上窗复核已指出「逐条登记成本过高或优先级不足」，低保真整批口径（整批豁免加抽查复核）已建议未执行。与存量关系：knowledge-atlas 域周期体检与降频提醒机制按设计工作。结论：欠账本体不动，需一次人工动作或登记门槛改造。
   - 建议：人工按 findings 台账 escalated 指纹一次性登记仲裁决定（或按「整批豁免加抽查复核」低保真口径一次登记），框架自动消费后提醒即停。
 
 - **告警尾账涨至67条，strata与风暴家族入账**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：告警台账（admin_alerts.json）未处理量实测 67 条（signal 49、disposition 13、escalation 5），较上窗 50 条增 17 条：增量主力为 strata-qwen4 provider_ref_invalid 13 条与本窗风暴家族（daemon_errors 信号 2 条、repeated_failures 2 条、孤儿处置升级 1 条）；同时 maintree_stray_wip_stale 族与 inconclusive_loop 族已出清，升级类 5 条与摘要超时提醒口径闭合。
   - 证据：admin_alerts.json（告警台账）python 实测 total 150、handled=False（处置完成标记为假）67 条，按 kind 分组 signal 49（maintree_untracked_stray_first_sight 15、run_stall_budget_warning（单 run 停滞累计越线的 warning 级留痕）14、provider_ref_invalid 13、daemon_errors 2、repeated_failures 2、code_review_coverage_gap/code_fix_batch_discarded/review_429_storm 各 1）、disposition 13、escalation 5（token_budget 3、幻影 1、daemon_errors 孤儿升级 b01d8194b707）；对照 12-30 窗口径 50 条（escalation 5、disposition 10、signal 35）。
   - 调查评估：重述 2026-12-31#可改进#7（恶化：50→67，结构换血）。已核实事实：总量、kind 与 signal_type 分族计数逐一度核；增量可归因（strata 13 条加风暴族约 6 条），出清同样可归因（maintree escalation 81283395a2a5 已出账、inconclusive_loop 2 条消失）。根因同前：多数存量底层已解或已翻页，纯剩告警生命周期尾账；本窗新增族是真实新事件（配置错误、429 风暴）的信号落账，非空转复发。与存量关系：signal 族常规出口（随 run 归档自动过期或按族聚合）与人工按族批量清账两建议持续无承接；升级类 5 条已在本回顾单独立条。结论：产生面有真实事件驱动，按族批量清账加出口定义仍是最小可行动作。
   - 建议：①人工按族批量清账（strata 13 条待配置修复后随复位出清、风暴族待底层收敛确认后清、run_stall 与 untracked 等老族注记清账）；②随接受批次放行 b6c9c39d80c9（告警尾账老化出口补全草稿）定义 signal 族常规出口。
 
 - **接受闸门零新接受约10天，pending 20条持平**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：自进化接受闸门（worth_spec 条目等用户在设置页点同意才物化为 SPEC 的人工环节）持续零消费：pending 队列实测 20 条与上窗持平，最后 spec 物化提交停在 12-21，约 10 天零新接受；复核删除拦截、纯文本收敛试验、告警出口、main 推送通道等机制缺口承接全部无出口。
   - 证据：.fenix/evolution/items.jsonl（自进化条目台账）实测 pending 恰 20 条；git log 实测窗内零 spec 物化提交（仅知识蒸馏、归档与体检留痕类提交）；滞留种子含 3c1d09e7d1f5（复核删除拦截）、13671e92aead（纯文本收敛试验）、b6c9c39d80c9（告警尾账出口）、792246ac1830（main 聚合提交推送通道）等。
   - 调查评估：重述 2026-12-31#可改进#8（持续）。已核实事实：pending 计数与窗内零物化逐一度核。根因同前：接受是设计内人工闸门（self-evolution 域能力页明文 auto_accept 缺省假时保持 pending 等用户决定），非调度故障。与存量关系：本回顾新登记条目的承接也将汇入同一队列，闸门停摆使全部机制缺口无出口。结论：一次批量裁决可同时解锁多个机制缺口承接，仍是当前杠杆最大的人工动作。
   - 建议：在 dashboard 设置页自进化页签对 20 条 pending 批量裁决（已被后续修复兑现的直接拒绝以免空转立项），或打开 self_evolution.auto_accept 根除排队。
 
 - **main推送旧批出清新积4提交滞留约6小时**
+  - 自进化：问题成立 / 建议合理 / — 不需要
   - 影响：main 推送通道缺位（已终态 spec 之外的框架自动提交无推送通道）持续：上窗滞留的 3 个 12-30 知识留痕提交已出清上远端，但窗末新积 4 个提交（12-31 17:41-17:58 的知识蒸馏/失败留痕/归档入库）滞留本地约 6 小时未推送，远端备份缺失。
   - 证据：git rev-list --count origin/main..main 实测 4，滞留提交为 8a82658d9（magicmock 失败留痕）、23982b1d0（regression-cmd 失败留痕）、d74e0cbee（add-spec-provenance-block 蒸馏）、26e35cc86（timelib 守卫归档入库），均 12-31 17:41-17:58 落库；上窗点名的 ec8f905ea、25f558157、a1a144202 已不在领先清单（随窗内某次推送出清，具体通道未逐条核实）。
   - 调查评估：重述 2026-12-31#可改进#9（持续：实例更替）。已核实事实：领先数、滞留清单、旧批出清逐一度核。根因同历窗已实锤判据：todo push 通道（todo.md 写后触发推送）只覆盖 todo.md 相关提交，spec 终态推送与 done 态退避续推均不覆盖「已终态 spec 之外的 main 聚合提交」——本窗 4 个知识/归档提交再次吻合该判据（同批 47f4c4180 等 spec 内提交已随 spec 推送走，尾上的知识/归档件留下）。与存量关系：worktree-vc 域推送通道族已入库，main 聚合提交通道缺位仍未立项，承接草稿 792246ac1830 在 pending 队列。结论：通道缺位持续，滞留时长随框架自动提交节奏波动，备份单点风险随时长累积。
   - 建议：随接受批次放行 792246ac1830：框架自动提交（体检留痕、知识注记、蒸馏与归档提交）滞留超阈值（如 1 小时）时自动续推一次或落 admin 信号。
 
 - **复核删除拦截第9窗，3个复核run全命中**
+  - 自进化：问题成立 / 建议部分合理 / — 不需要
   - 影响：主树 run 删除禁令（self-evolution 域机械防线：禁止在主树删除 run 分片目录）与复核 run 收尾清理的冲突第 9 窗复发且首次全量命中：本窗 3 个自进化复核 run 收尾删除分片目录全部被 hook 拦截，靠声明兜底保留分片完成收尾；零实损（产物 JSON 已合并且校验通过），但每窗消耗复核注意力并累积残留分片。
   - 证据：三个复核 run result 原文：evo-1798646827「分片目录删除被主树删除禁令 hook 拦截，按历窗先例声明兜底保留」、evo-1798654219「分片目录删除两次均被环境 hook 拦截（rm -rf 与 python rmtree 皆拒）」、evo-1798655422「收尾的分片目录删除步骤被环境 hook 拦截，未能执行」；三 run 产物均自述 JSON 校验 OK（1798654219 另带 1 条 SPEC 草稿 SPEC_OK）；承接条目 3c1d09e7d1f5（12-23 登记）实测仍在 pending 队列。
   - 调查评估：重述 2026-12-31#可改进#10（恶化：第 5-8 窗为部分命中，本窗 3/3 全命中）。已核实事实：三 result 原文逐一度核，产物侧完整性由各自 JSON 校验自述在证。根因同前窗：复核收尾的清理动作与删除禁令防线冲突，run 内无该冲突的豁免或改道路径。与存量关系：删除禁令防线本体按设计工作（拦截生效）；承接 3c1d09e7d1f5 滞留 pending、其建议方向历窗已载。结论：全量命中证实复发稳定，承接落地前每窗继续付兜底声明成本。
   - 建议：随接受批次放行 3c1d09e7d1f5：复核 run 收尾清理改走框架收尾删除通道，或删除禁令 hook 对复核 run 收尾形态加豁免，消除每窗兜底声明与残留累积。
 
 - **秒挂死亡run的worktree spec锁缺口未修**
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
   - 影响：秒挂死亡 run 的 worktree spec 锁未走终态释放的框架缺口（12-31 窗 arbiter gap todo）零修复：本窗风暴中锁 owner run 08:18 归档后 08:23-08:33 派发持续撞锁，worktree 创建失败×2 直至 All retries exhausted 二次冻结——该缺口把一次可自愈的 429 瞬断放大为双冻结转人工事件；Administrator 处置已明确建议提高其修复优先级。
   - 证据：12-31 窗 arbiter 调查在档（触发 run arbiter-add-spec-provenance-block-1798705991，签名 redispatch_loop_detected 连续失败重试达上限信号）：锁 owner=impl-add-spec-provenance-block-1798705077-a1 于 08:18:15 以 429 终态归档，08:23:16-08:33:11 每次 has_active_lock（spec 锁活跃检查）均命中该锁（日志 33033-33054 行），而知识页 worktree-lock-terminal-release 规定失败类终态收尾即时释放；本窗 Administrator 处置（admin-add-spec-provenance-block-1798707451 result）复核「秒挂死亡 run 的 worktree spec 锁残留…08:33:11 撞锁 gave up 实证」、建议「锁残留缺口的放大效应值得提高修复优先级」，并实证 acquire 路径陈锁清扫自愈链存在（两次创建前 0.2 秒自动释放）。
   - 调查评估：重述 2026-12-31#可改进#1（持续，零修复）。已核实事实：arbiter 调查证据与本窗 admin 处置复核互证；疑似根因两说并存（终态释放钩子在 result-missing/秒挂异常路径未触发；释放调用按主 run_id 校验而锁 owner 登记为 attempt 后缀 id 致 owner 校验 no-op），未修前不裁决。与存量关系：知识页 worktree-lock-terminal-release 已装常规失败路径的即时释放，缺口在其异常收尾路径覆盖；spec/changes/ 活跃区无承接（本窗复核）。结论：本窗实证其放大效应（一次瞬断 → 双冻结 + 77 分钟交付延迟），修复优先级应提高。

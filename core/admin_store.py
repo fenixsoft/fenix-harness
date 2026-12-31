@@ -1121,7 +1121,7 @@ class AdminStore:
         6dfd5ad8b7a8）：返回后立即读取即得本次调用的拒写状态，不受并发
         _mutate 复位影响。
         """
-        rec = self._normalize_entry(entry)
+        rec = self._attach_provenance(self._normalize_entry(entry))
 
         def fn(records: list) -> bool:
             if any(is_inflight(r) for r in records):

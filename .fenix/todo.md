@@ -1974,7 +1974,7 @@
   - 建议：按现行规则留痕观察；下窗 code-review 若再命中构成连窗，届时按 model 字段做模型对照与提示词收敛试验；随接受批次重建收敛试验承接条目（原种子已蒸发）。
 
 - **告警尾账56条微降出口缺口原样，窗内新建6条全部当日闭环**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：告警台账（admin_alerts.json，daemon 运行期人工与自动信号的统一台账）未处理实测 56 条（上窗 61，净降 5），超龄升级提醒 7 条：幻影自查 2 条满 8 天、散件 WIP（主树未提交改动滞留）1 条近 7 天、token_budget（按 spec 累计 token 触发的预算档位告警）2 条满 4.5 天、另 2 条未逐条展开。正面面：本窗窗内新建 6 条告警（stale_code 3 条+散件处置链 3 条）全部当日收口，窗内生产面首次零尾账；越线告警消费出口（随 run 归档自动过期或按日聚合）仍无承接。
   - 证据：python 实测 pending 56 条构成：maintree_untracked_stray_first_sight（主树未跟踪散件首现 info 留痕）18、manual-intervention（人工介入告警）8、run_stall_budget_warning（单 run 停滞累计越线 warning）8、maintree_stray_wip_stale 7、token_budget 4、self_review_phantom_failure 3、inconclusive_loop 2、blocked_stuck/lane_stall_daily_budget/maintree_untracked_stray_stale/code_review_coverage_gap/code_fix_batch_discarded/review_429_storm 各 1；窗内新建 6 条（2026-12-22T00:59/03:05/13:02 stale_code 三条、12:25-12:33 散件处置链三条）实测 handled 全部=True，散件链对应处置 run admin-fenixd-1797942357 result=resolved（定性 agents/implementer.md 散件为 dsh web 会话改名工作流主树直改）。
   - 调查评估：在告警生命周期消费面暴露，重述 2026-12-22#可改进#1（部分好转：61→56，且窗内生产面首次零尾账）。已核实事实：56 条按 signal_type 逐类计数、窗内新建 6 条 handled 状态与处置 run 终态逐一度核。根因同前：多数存量条目底层问题已解或已翻页（untracked 首现 info 无终局出口、越线告警纯留痕无消费面、token_budget 无终态联动），联动闭合机制种子随保留清理蒸发后无重新登记；净降 5 条证明人工清账间歇发生但慢于老化。与存量关系：越线族 8 条与承接 spec evo-add-run-stall-budget-warning（越线告警本体交付件）tasks 全勾滞留活跃区的关系历窗已核、本窗无变化；窗内散件处置链 3 条全闭环是 admin 处置联动收口（admin-ops 域处置收尾 run 组联动）按设计工作的正面实证。结论：问题集中在存量而非新增面，一次人工批量清账加出口落地即可出清。

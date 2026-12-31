@@ -6,8 +6,8 @@
 
 ## What Changes
 
-- 新增 `core/spec_provenance.py`：计算并快照行为元组 `provenance = {harness_commit, agents_sha, config_sha256, model, provider_routing}`（`agents_sha` 为 `agents/*.md` 内容按稳定排序聚合哈希）。
-- `core/state_machine.py`：STATE.md 条目新增 `provenance:` 子块，SPEC 注册时写入，实现 / 验证 run 收尾时用该 run 实际使用的模型与路由刷新。
+- 新增 `core/spec_provenance.py`：计算并快照行为元组 `provenance = {harness_commit, agents_sha, config_sha256, model, provider}`（`agents_sha` 为 `agents/*.md` 内容按稳定排序聚合哈希）。
+- `core/state_machine.py`：STATE.md 条目新增 `provenance:` 子块，SPEC 注册时写入，实现 / 验证 run 收尾时用该 run 实际使用的模型与 provider 刷新。
 - `core/verify_report.py`：`report.json` summary 增 `provenance`（与 STATE 同源快照）；`core/admin_store.py` / `core/alert_lifecycle.py`：告警条目携带触发时的 `provenance` 快照。
 - `core/dashboard/routes/spec_routes.py` + `projects/detail.tsx`：`/api/specs/<spec>` 响应含 `provenance`；详情页描述列表只读展示，缺失字段显「—」。
 - 文档（中英同批，经 `/fenix-docs`）与知识页同步。

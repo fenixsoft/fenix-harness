@@ -611,11 +611,15 @@ class TestFacadeSubsetRegression(unittest.TestCase):
         captured = {}
         orig = reg_mod.run_and_write_regression
 
-        def fake(root, spec, logger=None, lock_root=None, run_scope=None):
+        # trigger 形参随 add-regression-failure-signal 3.2 进入门面调用
+        # （reason → trigger 映射），桩签名保持与真实单源一致
+        def fake(root, spec, logger=None, lock_root=None, run_scope=None,
+                 trigger=None):
             captured["cmd"] = spec.cmd
             captured["root"] = root
             captured["lock_root"] = lock_root
             captured["run_scope"] = run_scope
+            captured["trigger"] = trigger
             return {"status": "passed", "cmd": str(spec.cmd)}
 
         reg_mod.run_and_write_regression = fake

@@ -425,8 +425,10 @@ class TestRegressionLockRoot(unittest.TestCase):
         runner = _make_runner(proot)
         captured = {}
 
+        # trigger 形参随 add-regression-failure-signal 3.2 进入门面调用，
+        # 桩签名保持与真实单源一致
         def fake_raw(exec_root, spec, logger=None, lock_root=None,
-                     run_scope=None):
+                     run_scope=None, trigger=None):
             captured["exec_root"] = exec_root
             captured["lock_root"] = lock_root
             return {"status": "passed", "total": 1, "duration_seconds": 0}
@@ -446,7 +448,7 @@ class TestRegressionLockRoot(unittest.TestCase):
         captured = {}
 
         def fake_raw(exec_root, spec, logger=None, lock_root=None,
-                     run_scope=None):
+                     run_scope=None, trigger=None):
             captured["exec_root"] = exec_root
             captured["lock_root"] = lock_root
             return {"status": "passed"}

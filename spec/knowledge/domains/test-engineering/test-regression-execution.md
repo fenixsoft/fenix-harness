@@ -12,6 +12,7 @@
 - 状态判定：命令非零退出但 XML 可解析时以解析结果为准（`status: "failed"`）；命令零退出且无失败/超时为 `"passed"`；XML 不可解析为 `"parse_error"`（附原因），不静默当作全绿；命令被硬超时中止为 `"timeout"` 并标记本次回归未完成。
 - 快照落盘 `.fenix/regression/last-run.json`：单文件覆盖式快照（status、计数、耗时、failures、long_tests、阈值、cmd、output、原因），目录为 gitignored 运行时产物，不作为 SPEC 交付物提交；读侧对快照缺失/损坏/非法 JSON 返回明确状态（`never_run` / `parse_error`），不抛 500。
 - 周期调度：`admin.regression.enabled`（缺省 false）开启后与每日自省同周期（`admin.self_review.run_at` 时点）触发一次；同自然日防重用独立状态文件 `.fenix/regression/state.json` 的 `last_run_date`（不复用自省/code-review 防重状态）；在跑时单飞跳过；项目无有效 `regression` 段时跳过记日志（`reason: not_configured`）；开关关闭全链路零动作。
+- 快照顶层 `trigger` 字段标注回归来源（`scheduled` / `manual` / `code_fix`，含定向子集重试；`None` 不写键，读侧按 `manual` 解读）；周期回归失败信号的落账 / 去重 / 转绿关闭规则见 [regression-failure-signal](regression-failure-signal.md)。
 - 调度检查点挂既有 admin 巡检循环（不新增线程/定时器），异常只记日志不阻断巡检。
 - 回归与主机级全量套件互斥：起跑前抢占 `bin/run_full_suite.py` 的同一把主机级锁（`.fenix/full-suite.lock`，等待上限同其 600s），拿不到即放弃本次执行并记日志，不得与之并发跑第二套全量测试。
 

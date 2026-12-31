@@ -3518,6 +3518,10 @@ export interface RegressionResult {
   status: 'passed' | 'failed' | 'timeout' | 'parse_error' | 'never_run';
   running?: boolean;
   progress?: RegressionProgress;
+  /** add-regression-failure-signal 3.3：快照来源（周期回归 scheduled /
+   * 手动触发 manual / 修复链回归 code_fix，定向子集重试同归 code_fix）。
+   * 存量快照缺该字段（读侧按 manual 解读），分面缺字段不显示来源标签 */
+  trigger?: 'scheduled' | 'manual' | 'code_fix';
   cmd?: string;
   output?: string;
   started_at?: string;

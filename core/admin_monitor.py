@@ -525,6 +525,13 @@ _STALL_PREMISE_READY = "ready"
 # 一律不参与本复核。
 _STALL_PREMISE_SIGNAL_TYPES = ("dispatch_stalled",)
 
+# add-regression-failure-signal 1.1：周期全量回归失败的告警信号类型。
+# 与修复链回归失败的 code_fix_regression_failed 分工（design D1）：后者携带
+# 分支/tip/条目清单并触发定向重试；本信号无这些上下文、只告警不自动修复
+# （修复入口沿用项目页「测试回归」分面既有「一键自动修复」），文案与推荐
+# 动作不得混用。
+REGRESSION_SCHEDULED_FAILED_SIGNAL = "regression_scheduled_failed"
+
 # 信号 → 严重度/建议处置
 SIGNAL_SEVERITY = {
     "repeated_failures": "major",
@@ -662,6 +669,11 @@ SIGNAL_SEVERITY = {
     # 链路转 repair），非 critical（非全链路瘫痪）、非 minor（相撞后 repair
     # 多耗一轮 run，2026-10-02 cimbar-airgap-transfer 实证 61 轮 / $0.427）。
     "spec_amendment_inflight": "major",
+    # add-regression-failure-signal D4：周期全量回归失败——主树红意味着后续
+    # 所有合回都建立在红基线上（12-23 事故红了 9 小时才被人工发现）；critical
+    # 进 escalation 链，运维页徽标与升级面同时可见。转绿自动关闭由
+    # _close_regression_green_signals 在次夜 passed 收尾时完成（D2，不靠 aging）。
+    REGRESSION_SCHEDULED_FAILED_SIGNAL: "critical",
 }
 
 # add-provider-validation-alert-governance 4.1/4.6：signal_type → cause 高置信
@@ -788,6 +800,11 @@ SIGNAL_RECOMMENDATION = {
     # inline recommended_action 同文（直写 store 的记录不经 _make_signal，文案
     # 变更两处同步）。
     "spec_amendment_inflight": "主树 spec/changes/<spec>/ 在实现分支在飞期间被框架外修订（已提交，详见 evidence 修订提交列表）：等实现收尾后在分支上补齐同一修订（merge main 或手工同步到分支），或等 merge-back 相撞后经 repair 车道把 main 合入分支（上下文自带修订提交列表根因）；勿在主树侧继续叠加修订加剧分叉",
+    # add-regression-failure-signal 1.2：周期回归失败处置指引——本信号只告警
+    # 不自动修复（非目标），修复入口沿用项目页「测试回归」分面既有
+    # 「一键自动修复」（regression-auto-fix）；连续失败提示人工核对主树
+    # 最近直接提交（12-22/12-23 两类事故的共同根因面）。
+    REGRESSION_SCHEDULED_FAILED_SIGNAL: "周期全量回归失败（主树可能带红测试）：先到项目页「测试回归」分面查看失败明细定位失败用例；可用「一键自动修复」入口转修复链处置；连续多夜失败需人工核对主树最近直接提交（合入漏同步测试文件/期望）",
 }
 
 # pm_engine 直接写入 store、由本监视器摄取唤起的信号类型（写入即待唤起型）。
@@ -874,6 +891,17 @@ STORED_SIGNAL_TYPES = (
     # 供无 spec 形态解析；同 run（含 attempt/重试产物）至多一条（dedup 键
     # base run_id 进 hash 位），不刷屏。
     "api_round_stall_escalated",
+    # add-regression-failure-signal 1.1/1.2：周期全量回归失败告警由本监视器
+    # 回归检查点 worker 在 result.status == "failed" 时直发
+    # （_emit_regression_failed_signal）——未收录则记录落 store 后无人摄取、
+    # Administrator 不唤起，「失败当夜浮出为 critical 人工告警」目标静默落空
+    # （12-22/12-23 两类「主树红了没人知道」事故的机制缺口即本出口）。
+    # 登记后信号按通用面被摄取升级并自动唤起 Administrator 处置，属既有
+    # 升级面行为，与「不自动修复」非目标不冲突（信号只告警，修复入口仍是
+    # 项目页「一键自动修复」）。记录固定 spec=None（周期回归无 spec 归属），
+    # 证据以「项目名=」开头供无 spec 形态解析；同项目同类型未处置去重、
+    # 转绿自动关闭见 _emit_regression_failed_signal / _close_regression_green_signals。
+    REGRESSION_SCHEDULED_FAILED_SIGNAL,
 )
 
 # 「signal_type → 是否 spec-less（记录固定无 spec、摄取时须从 evidence「项目名=」
@@ -910,6 +938,12 @@ SPEC_LESS_STORED_SIGNAL_TYPES = frozenset({
     # 检测（周期评审 run 无 spec 归属），记录固定 spec=None——证据含
     # 「项目名=」供无 spec 形态解析。
     "api_round_stall_escalated",
+    # add-regression-failure-signal 1.2：周期回归失败信号为项目级告警
+    # （周期回归无 spec 归属），记录固定 spec=None——不登记则 spec 保持
+    # None 被摄取循环静默丢弃、Administrator 不唤起（同款落空先例见各
+    # 成员注释与 verify_uniform_failure 事故）。证据以「项目名=」开头，
+    # evidence_project 单源解析还原项目。
+    REGRESSION_SCHEDULED_FAILED_SIGNAL,
 })
 
 # 前置探测白名单（evo-signal-preprobe-handled-writeback R1）：请求型
@@ -6454,6 +6488,15 @@ class AdminMonitor:
                         f"status={result.status}"
                         + (f", error={result.error}" if result.error else ""),
                     )
+                    # add-regression-failure-signal 1.1/2.1：失败落 critical
+                    # 告警信号（spec-less，通用升级面唤起 Administrator）、转绿
+                    # 自动关闭在册信号。两方法内部 fail-open（AdminStore 异常
+                    # 只 WARNING），不影响回归终态与 last-run.json 落盘。
+                    _status = getattr(result, "status", "") or ""
+                    if _status == "failed":
+                        self._emit_regression_failed_signal(result)
+                    elif _status == "passed":
+                        self._close_regression_green_signals(result)
                 except Exception as e:
                     self.logger.error("admin_monitor", f"regression 周期回归异常: {e}")
                 finally:
@@ -6488,6 +6531,191 @@ class AdminMonitor:
                 f"regression 周期回归异常（单飞标志已复位）: {e}",
             )
             return {"triggered": True, "ok": False, "reason": f"exception: {e}", "date": local_today_str()}
+
+    # ── 周期回归失败告警 / 转绿自动关闭（add-regression-failure-signal）──────
+
+    def _emit_regression_failed_signal(self, result) -> None:
+        """周期全量回归失败落 critical 信号（add-regression-failure-signal 1.1）。
+
+        spec-less 信号（记录 spec=None），evidence 以「项目名=<name>; 」开头
+        ——SPEC_LESS_STORED_SIGNAL_TYPES 摄取解析还原项目的唯一入口（形态对齐
+        code_review_coverage_gap 落账 evidence）。status_hash 取
+        「项目 + signal_type + run_id」：同 run 收尾路径重复进入分支不产生
+        第二条（配合同项目同类型未处置去重，连续失败夜保持单条在册）。
+
+        去重口径对齐 code_review_coverage_gap 落账分支（同项目同类型未处置
+        信号已存在时不写）。AdminStore/写盘异常只 WARNING 留痕（fail-open，
+        不改变周期回归终态与 last-run.json 落盘）。
+        """
+        project_name = self.project_root.name
+        run_id = str(getattr(result, "run_id", "") or "")
+        snapshot = getattr(result, "snapshot", None) or {}
+        try:
+            total = int(snapshot.get("total") or 0)
+        except (TypeError, ValueError):
+            total = 0
+        try:
+            # 失败数含 error 分类（分面 labelFailedErrors 同口径：failed+errors
+            # 才与 status == "failed" 的判定面对齐）
+            failed_n = int(snapshot.get("failed") or 0) + int(
+                snapshot.get("errors") or 0
+            )
+        except (TypeError, ValueError):
+            failed_n = 0
+        failures = [f for f in (snapshot.get("failures") or []) if isinstance(f, dict)]
+
+        def _nodeid(item: dict) -> str:
+            # junit 失败条目的可读定位（classname::name；缺 classname 回退
+            # name/file——告警 evidence 是人读面，不追求 code_fix 定向子集
+            # 的 pytest nodeid 精确重构形态）
+            classname = str(item.get("classname") or "")
+            name = str(item.get("name") or "")
+            if classname and name:
+                return f"{classname}::{name}"
+            return name or classname or str(item.get("file") or "unknown")
+
+        shown = [
+            f"{_nodeid(item)}: {str(item.get('message') or '')[:200]}"
+            for item in failures[:5]
+        ]
+        # 超出前 5 例给「…共 K 例」（K = 失败总数，取快照 failed+errors——
+        # 快照 failures 明细自身可能被 _XML_FAILURES_MAX 截断，计数不随截断失真）
+        if failed_n > len(shown):
+            shown.append(f"…共 {failed_n} 例")
+
+        # repo_fingerprint（快照有则带）：内存快照无指纹时读 last-run.json
+        # 落盘快照（write_result 落盘前 stamp）。读取失败 fail-open 留空。
+        snapshot_path = str(
+            self.project_root / ".fenix" / "regression" / "last-run.json"
+        )
+        fingerprint_txt = ""
+        try:
+            from core.regression import _result_path, read_result
+
+            snapshot_path = str(_result_path(self.project_root))
+            stamp = snapshot.get("repo_fingerprint")
+            if not isinstance(stamp, dict) or not stamp:
+                stamp = (read_result(self.project_root) or {}).get(
+                    "repo_fingerprint"
+                )
+            if isinstance(stamp, dict) and stamp:
+                fingerprint_txt = (
+                    "; repo_fingerprint="
+                    + json.dumps(stamp, ensure_ascii=False, sort_keys=True)
+                )
+        except Exception as e:  # noqa: BLE001 — 指纹/路径读取失败不影响告警落盘
+            self.logger.warning(
+                "admin_monitor",
+                f"regression 失败信号 repo_fingerprint 读取失败（留空）: {e}",
+            )
+
+        description = f"周期全量回归失败：{failed_n}/{total} 例失败（run {run_id}）"
+        evidence = (
+            f"项目名={project_name}; "
+            f"run_id={run_id}; "
+            f"snapshot={snapshot_path}; "
+            f"failed={failed_n}; total={total}; "
+            + "failures=" + (" | ".join(shown) if shown else "none")
+            + fingerprint_txt
+        )
+        # dedup 键「项目 + signal_type + run_id」（api_round_stall_escalated 的
+        # run_id 进 hash 位同款形态）
+        status_hash = hashlib.sha1(
+            f"{project_name}:{REGRESSION_SCHEDULED_FAILED_SIGNAL}:{run_id}".encode(
+                "utf-8", "replace"
+            )
+        ).hexdigest()
+        try:
+            # 同项目同类型未处置去重（口径对齐 code_review_coverage_gap 落账
+            # 分支 _review_signal_inflight：未处置/未升级的同类信号已存在时
+            # 不写——覆盖同 run 重复进入分支与连续失败夜两个形态）。
+            for rec in self.store.read_all():
+                if (
+                    rec.get("kind") == SIGNAL
+                    and rec.get("signal_type") == REGRESSION_SCHEDULED_FAILED_SIGNAL
+                    and not rec.get("handled")
+                    and not rec.get("escalated")
+                    and evidence_project(str(rec.get("evidence") or ""))
+                    == project_name
+                ):
+                    self.logger.info(
+                        "admin_monitor",
+                        f"regression 失败信号去重：同项目同类型未处置信号已存在"
+                        f"（本 run_id={run_id}），不重复落账",
+                    )
+                    return
+            self.store.append(
+                {
+                    "kind": SIGNAL,
+                    "signal_type": REGRESSION_SCHEDULED_FAILED_SIGNAL,
+                    "spec": None,
+                    "severity": "critical",
+                    "description": description,
+                    "evidence": evidence,
+                    "source": "admin-monitor",
+                    "action_taken": (
+                        "周期回归检查点失败收尾检测（同项目同类型未处置去重，"
+                        f"status_hash 键 run_id={run_id}）"
+                    ),
+                    "recommended_action": SIGNAL_RECOMMENDATION.get(
+                        REGRESSION_SCHEDULED_FAILED_SIGNAL, ""
+                    ),
+                    "status_hash": status_hash,
+                }
+            )
+            self.logger.info(
+                "admin_monitor",
+                f"{REGRESSION_SCHEDULED_FAILED_SIGNAL} 信号已落：run_id={run_id}, "
+                f"failed={failed_n}/{total}",
+            )
+        except Exception as e:  # noqa: BLE001 — 告警 fail-open，不改变回归终态
+            self.logger.warning(
+                "admin_monitor",
+                f"周期回归失败信号写入失败（不影响回归终态与 last-run.json）: {e}",
+            )
+
+    def _close_regression_green_signals(self, result) -> None:
+        """周期回归转绿自动关闭在册信号（add-regression-failure-signal 2.1）。
+
+        passed 收尾时把在册的该项目 signal_type == regression_scheduled_failed
+        且未处置信号逐条 mark_signal_handled（幂等——design Risks「转绿关闭
+        把人工正在处置的信号关掉」由幂等收口），并留一条 info 级处置留痕
+        「周期回归转绿自动关闭（run <run_id>）」（对齐 _close_signal_preprobed
+        的留痕形态，design D2）。关闭失败只留痕（WARNING），不改变回归终态。
+        """
+        project_name = self.project_root.name
+        run_id = str(getattr(result, "run_id", "") or "")
+        try:
+            records = self.store.read_all()
+        except Exception as e:  # noqa: BLE001 — 读取失败只留痕
+            self.logger.warning(
+                "admin_monitor", f"周期回归转绿关闭读取告警台账失败（留痕）: {e}"
+            )
+            return
+        closed = 0
+        for rec in records:
+            if (
+                rec.get("kind") != SIGNAL
+                or rec.get("signal_type") != REGRESSION_SCHEDULED_FAILED_SIGNAL
+                or rec.get("handled")
+                or evidence_project(str(rec.get("evidence") or "")) != project_name
+            ):
+                continue
+            note = f"周期回归转绿自动关闭（run {run_id}）"
+            try:
+                if self.store.mark_signal_handled(rec.get("id"), action_taken=note):
+                    closed += 1
+            except Exception as e:  # noqa: BLE001 — 关闭失败只留痕
+                self.logger.warning(
+                    "admin_monitor",
+                    f"周期回归转绿关闭信号失败（留痕，id={rec.get('id')}）: {e}",
+                )
+        if closed:
+            self.logger.info(
+                "admin_monitor",
+                f"周期回归转绿自动关闭（run {run_id}）：已处置 {closed} 条 "
+                f"{REGRESSION_SCHEDULED_FAILED_SIGNAL} 信号",
+            )
 
     def _run_alert_lifecycle(self, specs: dict) -> int:
         """告警自动闭环扫描（add-alert-auto-resolve design D1/D3/D4）。

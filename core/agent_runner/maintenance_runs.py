@@ -6115,6 +6115,17 @@ def _apply_pytest_subset(cmd, subset_nodeids):
     return out
 
 
+# add-regression-failure-signal 3.2：reason → 快照 trigger 映射单源。
+# manual / scheduled 原样；code-fix → code_fix（定向子集重试轮 reason 同为
+# "code-fix"，重试同归 code_fix）；未知/缺省回落 manual（既有手动文件信号
+# 路径语义）。trigger 语义见 core/regression.run_and_write_regression。
+_REGRESSION_TRIGGER_BY_REASON = {
+    "manual": "manual",
+    "scheduled": "scheduled",
+    "code-fix": "code_fix",
+}
+
+
 def run_regression(
     runner, spec, reason: str = "manual", project_root=None, lock_root=None,
     subset_nodeids=None,
@@ -6131,7 +6142,11 @@ def run_regression(
         runner: AgentRunner 实例（门面依赖注入，D2b 规则 1；仅用
             project_root/logger）。
         spec: 已解析的 RegressionSpec（verify.yaml regression 段）。
-        reason: manual / scheduled（写进结果快照供审计，缺省 manual）。
+        reason: manual / scheduled / code-fix（写进结果快照供审计，缺省
+            manual）。快照 trigger 字段按 _REGRESSION_TRIGGER_BY_REASON 映射
+            （add-regression-failure-signal 3.2）：manual/scheduled 原样、
+            code-fix → code_fix（定向子集重试同归 code_fix）、未知回落
+            manual；分面与告警据此区分周期回归与修复链回归。
         project_root: 执行根（add-code-review-auto-fix D10）。缺省 None
             回落 ``runner.project_root``（既有调用点零迁移）。code-fix 批
             worker 传 worktree 根——回归命令 cwd 与快照均落 worktree
@@ -6226,6 +6241,9 @@ def run_regression(
                 logger=log,
                 lock_root=lock_root,
                 run_scope=run_scope,
+                # add-regression-failure-signal 3.2：reason → trigger 映射
+                # （快照顶层 trigger，分面/告警据此区分来源）
+                trigger=_REGRESSION_TRIGGER_BY_REASON.get(str(reason), "manual"),
             )
         except Exception as e:  # noqa: BLE001 — 执行异常兜底为失败快照
             snapshot = {

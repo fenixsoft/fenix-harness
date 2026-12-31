@@ -575,6 +575,10 @@ export const enOverrides: Record<string, string> = {
   'projects.regression.kind.long': 'Long-running',
   'projects.regression.subsetTag': 'Targeted subset',
   'projects.regression.subsetScopeNote': 'This snapshot is a targeted-subset regression result: total/passed counts follow the subset scope (only failed/error/long tests rerun). Run a full regression again to restore full-scope numbers.',
+  // add-regression-failure-signal 3.3：快照来源标签（trigger 缺字段不显示）
+  'projects.regression.trigger.scheduled': 'Scheduled',
+  'projects.regression.trigger.manual': 'Manual',
+  'projects.regression.trigger.codeFix': 'Fix-lane regression',
   'projects.regression.reject.alreadyRunning': 'A regression is already running',
   'projects.regression.reject.notConfigured': 'This project has no full regression configured (verify.yaml regression section)',
   'projects.regression.reject.neverRun': 'The latest regression snapshot is missing or unparseable; run a full regression first',

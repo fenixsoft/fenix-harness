@@ -526,6 +526,99 @@ class TestRunScopeStamp(unittest.TestCase):
         self.assertNotIn("run_scope", read)
 
 
+class TestTriggerStamp(unittest.TestCase):
+    """run_and_write_regression 的 trigger stamp（add-regression-failure-signal 3.1/4.2）。
+
+    与 run_scope 同款单点 stamp（write_result 之前统一盖章，覆盖全部状态
+    路径）；None 不落键（存量形状不变）。门面把 reason 映射为 trigger：
+    manual/scheduled 原样、code-fix → code_fix（定向子集重试同归 code_fix）、
+    未知回落 manual。
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def _spec(self):
+        cmd = (
+            'python3 -c "import xml.etree.ElementTree as ET; '
+            "root=ET.Element('testsuites'); "
+            "suite=ET.SubElement(root,'testsuite',attrib={{'name':'t','tests':'1'}}); "
+            "ET.SubElement(suite,'testcase',attrib={{'classname':'c','name':'n','time':'0.1'}}); "
+            "tree=ET.ElementTree(root); tree.write('{output}')"
+            '"'
+        ).format(output="junit.xml")
+        return RegressionSpec(cmd=cmd, output="junit.xml", timeout_seconds=30,
+                              long_test_threshold_seconds=10)
+
+    def test_trigger_stamped(self):
+        """trigger="scheduled" → 快照顶层含 trigger=="scheduled"。"""
+        result = run_and_write_regression(self.tmp, self._spec(), trigger="scheduled")
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["trigger"], "scheduled")
+        read = read_result(self.tmp)
+        self.assertEqual(read["trigger"], "scheduled")
+
+    def test_trigger_none_no_key(self):
+        """缺省 None → 快照无 trigger 键（存量形状不变）。"""
+        result = run_and_write_regression(self.tmp, self._spec())
+        self.assertNotIn("trigger", result)
+        read = read_result(self.tmp)
+        self.assertNotIn("trigger", read)
+
+    def test_facade_reason_codefix_maps_code_fix(self):
+        """门面 run_regression(reason="code-fix") → 快照 trigger=code_fix。"""
+        from core.agent_runner.maintenance_runs import run_regression
+        from types import SimpleNamespace
+
+        stub = SimpleNamespace(project_root=self.tmp, logger=None,
+                               _running_agents={})
+        result = run_regression(stub, self._spec(), reason="code-fix")
+        self.assertEqual(result.status, "passed")
+        self.assertEqual(result.snapshot.get("trigger"), "code_fix")
+
+    def test_facade_reason_scheduled_maps_scheduled(self):
+        """门面 run_regression(reason="scheduled") → 快照 trigger=scheduled
+        （周期检查点 worker 固定传 reason="scheduled"，add-regression-failure-
+        signal 4.1 已断言；此处钉映射端）。"""
+        from core.agent_runner.maintenance_runs import run_regression
+        from types import SimpleNamespace
+
+        stub = SimpleNamespace(project_root=self.tmp, logger=None,
+                               _running_agents={})
+        result = run_regression(stub, self._spec(), reason="scheduled")
+        self.assertEqual(result.status, "passed")
+        self.assertEqual(result.snapshot.get("trigger"), "scheduled")
+
+    def test_facade_default_reason_maps_manual(self):
+        """门面缺省 reason="manual" → 快照 trigger=manual（既有手动文件信号
+        路径语义）。"""
+        from core.agent_runner.maintenance_runs import run_regression
+        from types import SimpleNamespace
+
+        stub = SimpleNamespace(project_root=self.tmp, logger=None,
+                               _running_agents={})
+        result = run_regression(stub, self._spec())
+        self.assertEqual(result.status, "passed")
+        self.assertEqual(result.snapshot.get("trigger"), "manual")
+
+    def test_read_regression_result_passthrough(self):
+        """分面读侧 read_regression_result 透传 trigger（服务端零改造面）。"""
+        from core.dashboard.data.regression import read_regression_result
+
+        run_and_write_regression(self.tmp, self._spec(), trigger="manual")
+        payload = read_regression_result(str(self.tmp))
+        self.assertEqual(payload.get("trigger"), "manual")
+        # 缺字段快照（存量形态）读侧不补键
+        self.tmp2 = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp2, ignore_errors=True)
+        run_and_write_regression(self.tmp2, self._spec())
+        self.assertNotIn(
+            "trigger", read_regression_result(str(self.tmp2)),
+            "存量快照缺 trigger 读侧原样透传（不补键，前端按缺省不显示标签）",
+        )
+
+
 class TestReadProgress(unittest.TestCase):
     """read_progress 三级口径：真实终端标记 / 耗时估算 / 未知（进度条数据源）。"""
 

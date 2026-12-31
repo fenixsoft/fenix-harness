@@ -26,6 +26,7 @@ from typing import Optional, Dict, Any
 
 from core.platform import api as pal
 from core.git_base_branch import resolve_base_branch
+from core import spec_provenance  # noqa: F401 — run 收尾 provenance 刷新（add-spec-provenance-block）
 from core.agent_runner.prompt_builder import (
     PromptBuilder,
     planner_result_path,
@@ -6567,6 +6568,16 @@ class AgentRunner:
         self._accumulate_token_usage(spec_name, usage_info)
         # 验证链侧车：planner/judge run 的 usage 逐轮追加（D3）
         self._record_verify_progress_tokens(spec_name, agent_type, usage_info)
+        # SPEC 行为元组溯源（add-spec-provenance-block tasks 2.1）：实现 /
+        # 验证 run 成功收尾用 run 实际 provider/model 刷新 STATE provenance
+        # （与上方收尾 context {"provider","model"} 同一事实；fail-open，
+        # 观测失败不阻断收工）
+        if agent_type in spec_provenance.RUN_REFRESH_AGENT_TYPES:
+            spec_provenance.refresh_spec_entry(
+                self.state_machine, spec_name,
+                {"provider": provider_name, "model": model},
+                logger=self.logger,
+            )
         # fix-observability-gaps 1.1：成功收尾写结构化指标（duration/usage/cost）。
         # run_id 记基础 run_id（run 级指标，含全部 attempt 的整条 run 耗时；
         # 读侧按剥 attempt 后缀后的 base 匹配 run 文件）。
@@ -6800,6 +6811,16 @@ class AgentRunner:
         # implementer 等其余车道（非 provider-transient）走默认 else cleanup。
         # 判停 run 的未提交改动已由 WIP 保全锚点在强杀前收走，保留与清理均
         # 不损失受保护内容。
+        # SPEC 行为元组溯源（add-spec-provenance-block tasks 2.1）：实现 /
+        # 验证 run 失败终态收尾同样用 run 实际 provider/model 刷新 STATE
+        # provenance（最后一次为准，失败 run 的实际使用值也是行为元组事实；
+        # fail-open 不阻断终态分型返回）
+        if agent_type in spec_provenance.RUN_REFRESH_AGENT_TYPES:
+            spec_provenance.refresh_spec_entry(
+                self.state_machine, spec_name,
+                {"provider": provider_name, "model": model},
+                logger=self.logger,
+            )
         return (cancelled_flag or shutdown_interrupted
                 or frozen_terminated_flag or stall_budget_flag)
 

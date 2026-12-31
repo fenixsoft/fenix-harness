@@ -245,3 +245,41 @@ def refresh_from_run(provenance, run_record) -> dict:
     )
     provenance[PROVENANCE_HISTORY_FIELD] = history[-PROVENANCE_HISTORY_LIMIT:]
     return provenance
+
+
+# run 收尾刷新的车道集合（tasks 2.1「实现 / 验证 run 收尾路径调用
+# refresh_from_run」）：实现车道（implementer / fast-track）+ 验证车道
+# （tester 场景执行 / verifier 报告 / planner-judge 裁决）。planner-plan
+# （测试场景规划）不在验收口径内，不刷新。
+RUN_REFRESH_AGENT_TYPES = frozenset(
+    {"implementer", "fast-track", "tester", "verifier", "planner-judge"}
+)
+
+
+def refresh_spec_entry(state_machine, spec_name: str, run_record, *, logger=None) -> bool:
+    """把该 run 实际使用的 provider / model 刷回 STATE 条目 provenance（tasks 2.1）。
+
+    读条目 → ``refresh_from_run`` → ``update_spec``（provenance 已入
+    ``SERIALIZED_FIELDS`` 白名单，普通键写回不再触发 dropped 告警）。
+    条目缺失 / 写失败 / 任何异常一律 fail-open 返回 False 并 WARNING——
+    溯源观测不得打断 run 终态收割（与 cost 观测同款 fail-open 口径）。
+    """
+    try:
+        entry = state_machine.read_all().get(spec_name)
+        if not isinstance(entry, dict):
+            return False
+        current = entry.get("provenance")
+        prov = normalize_provenance(current)
+        if isinstance(current, dict):
+            # 既有刷新历史沿用（normalize_provenance 产物不含内部键）
+            prov[PROVENANCE_HISTORY_FIELD] = current.get(PROVENANCE_HISTORY_FIELD)
+        refresh_from_run(prov, run_record)
+        return bool(state_machine.update_spec(spec_name, {"provenance": prov}))
+    except Exception as e:  # noqa: BLE001 — fail-open，不阻断 run 收尾
+        if logger is not None:
+            logger.warning(
+                "spec_provenance",
+                f"provenance run 收尾刷新失败 '{spec_name}'（fail-open）: "
+                f"{type(e).__name__}: {e}",
+            )
+        return False

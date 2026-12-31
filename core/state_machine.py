@@ -1737,6 +1737,22 @@ class StateParser:
                     # _judge_cap_frozen（judge-rerun-stability R1）：judge 重跑
                     # hard cap 冻结标记，False 不转会被误判为恒冻结。
                     value = value.lower() in ("true", "1", "yes")
+                elif key == "provenance":
+                    # SPEC 行为元组溯源块（add-spec-provenance-block）：写侧经
+                    # _normalize_state_field_value 紧凑 JSON 落盘（serialize
+                    # 固定字段归一），读侧 json.loads 归一回 dict；损坏形态
+                    # （手工改坏 / 历史 null）容错为 None——消费点
+                    # spec_provenance.normalize_provenance 对缺失再兜全 null
+                    # 五键（tasks 2.2），绝不让坏值穿透到 API / UI。
+                    if value.lower() in ("null", "none", ""):
+                        value = None
+                    else:
+                        try:
+                            value = json.loads(value)
+                        except (json.JSONDecodeError, ValueError, RecursionError):
+                            value = None
+                        if not isinstance(value, dict):
+                            value = None
                 elif key in (
                     "implementer_run",
                     "tester_run",
@@ -1890,6 +1906,10 @@ class StateParser:
         IMPL_TURN_CAP_OVERRIDE_FIELD,
         IMPL_WALLCLOCK_EXTENSION_OVERRIDE_FIELD,
         "reviewer_run",
+        # SPEC 记录行为元组溯源块（add-spec-provenance-block D5）：provenance
+        # 为普通键——不进白名单会被 serialize 静默丢弃；嵌套 dict 值由下方
+        # 固定字段循环复用 _normalize_state_field_value JSON 化归一承载。
+        "provenance",
     ]
     SERIALIZED_FIELD_SET = frozenset(SERIALIZED_FIELDS)
 
@@ -1919,6 +1939,12 @@ class StateParser:
                 val = entry.get(key, "null")
                 if val is None:
                     val = "null"
+                # 固定字段值同样经 _normalize_state_field_value 归一
+                # （add-spec-provenance-block D5：嵌套 dict 形态的普通键
+                # ——provenance——由紧凑 JSON 承载，None → "null"；与
+                # `_` 前缀键同口径单源，标量字段归一为恒等变换、
+                # 行为零变化）
+                val = _normalize_state_field_value(val)
                 lines.append(f"- {key}: {_escape_state_value(val)}")
             # 追加内部状态字段（_ 前缀，如 _retry_count/_merge_fp/_merge_streak），
             # 使其跨 daemon 重启持久化（fix-fenix-token-waste：熔断计数依赖它）
@@ -3782,6 +3808,25 @@ class StateMachine:
         入参 ``entry`` 不会被原地改写：默认字段补齐在内部副本上进行，
         调用方传入的 dict 保持原样。
         """
+        # SPEC 行为元组溯源块（add-spec-provenance-block，tasks 2.1）：注册即
+        # 写入 provenance。git 子进程与文件哈希 MUST 在锁外完成（_mutate_locked
+        # 持锁窗口禁 I/O 与子进程）；计算失败已由 compute_provenance 内部按键
+        # 写 null + WARNING（design Risks：不阻断注册），此处整体异常再兜一层
+        # 全 null 子块继续注册。
+        provenance_snapshot = None
+        try:
+            from core.spec_provenance import compute_provenance
+
+            provenance_snapshot = compute_provenance(
+                self.state_path.parent.parent, logger=self.logger
+            )
+        except Exception as e:  # noqa: BLE001 — 溯源观测失败不阻断注册
+            self.logger.warning(
+                "state_machine",
+                f"provenance 计算异常（注册以全 null 子块继续）: "
+                f"{type(e).__name__}: {e}",
+            )
+
         added: dict = {}
 
         def _mutate(specs):
@@ -3826,6 +3871,9 @@ class StateMachine:
             new_entry["depends_on"] = _normalize_depends_on(new_entry["depends_on"])
             new_entry.setdefault("reviewer_run", None)
             new_entry.setdefault("_review_attempts", 0)
+            # provenance 子块（add-spec-provenance-block）：锁外算好的快照
+            # 补入副本（调用方显式携带 provenance 时尊重调用方，不覆盖）。
+            new_entry.setdefault("provenance", provenance_snapshot)
 
             # serialize 白名单外普通命名键的显性化（code-review bdaa3734f628，
             # 与 _apply_updates_entry 的 _dropped_keys 收集同口径，成员判定

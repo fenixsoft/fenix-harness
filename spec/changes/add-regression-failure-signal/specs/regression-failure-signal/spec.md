@@ -2,7 +2,7 @@
 
 ### Requirement: 周期回归失败落信号
 
-`_run_regression_checkpoint` SHALL 在周期全量回归 `result.status == "failed"` 时，经既有 `AdminStore.append({kind: SIGNAL})` 落一条 `regression_scheduled_failed` 信号：`severity=critical`、`spec=None`（SPEC_LESS 形态）、`description` 含失败数 / 总用例数与 run_id、`evidence` 含 run_id、`last-run.json` 路径、前 5 例失败 nodeid 与摘要（每例摘要截断 200 字，多余给计数）、`repo_fingerprint`（快照有则带）。`status_hash` MUST 以「项目 + signal_type + run_id」构成，同 run 至多一条；同项目同类型**未处置**信号已存在时 MUST NOT 重复写（去重口径沿 `code_review_coverage_gap` 同款）。推荐动作文案 MUST 指向项目页「测试回归」分面查看失败明细，并指出可用「一键自动修复」入口。信号登记进 `SIGNAL_SEVERITY`（critical）与推荐动作词表；AdminStore 拒写只留痕，MUST NOT 影响周期回归终态与 `last-run.json` 落盘。
+`_run_regression_checkpoint` SHALL 在周期全量回归 `result.status == "failed"` 时，经既有 `AdminStore.append({kind: SIGNAL})` 落一条 `regression_scheduled_failed` 信号：`severity=critical`、`spec=None`（SPEC_LESS 形态）、`description` 含失败数 / 总用例数与 run_id、`evidence` 以「`项目名=<name>; `」前缀开头（spec-less 信号摄取解析还原 spec 的唯一入口，形态沿 `code_review_coverage_gap` 落账 evidence），随后含 run_id、`last-run.json` 路径、前 5 例失败 nodeid 与摘要（每例摘要截断 200 字，多余给计数）、`repo_fingerprint`（快照有则带）。`status_hash` MUST 以「项目 + signal_type + run_id」构成，同 run 至多一条；同项目同类型**未处置**信号已存在时 MUST NOT 重复写（去重口径沿 `code_review_coverage_gap` 同款）。推荐动作文案 MUST 指向项目页「测试回归」分面查看失败明细，并指出可用「一键自动修复」入口。信号 MUST 登记进 `STORED_SIGNAL_TYPES` 与 `SPEC_LESS_STORED_SIGNAL_TYPES`（spec=None 形态不登记即被摄取循环静默丢弃）、`SIGNAL_SEVERITY`（critical）与推荐动作词表；AdminStore 拒写只留痕，MUST NOT 影响周期回归终态与 `last-run.json` 落盘。
 
 #### Scenario: 周期回归失败当夜落 critical 信号
 

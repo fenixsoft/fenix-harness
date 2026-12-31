@@ -37,8 +37,8 @@
 
 ## 1. 周期回归失败落信号
 
-- [ ] 1.1 `core/admin_monitor.py`：新增 `REGRESSION_SCHEDULED_FAILED_SIGNAL = "regression_scheduled_failed"`；`_run_regression_checkpoint` 的 worker 在 `result.status == "failed"` 时组装并经 `self.store.append({kind: SIGNAL, ...})` 落信号——`severity="critical"`、`spec=None`、`description` 含「周期全量回归失败：N/M 例失败（run <run_id>）」、`evidence` 含 run_id / `last-run.json` 路径 / 失败数与总数 / 前 5 例 nodeid + 摘要（每例 200 字截断，超出给「…共 K 例」）/ `repo_fingerprint`（快照有则带）、`status_hash` 取「项目 + signal_type + run_id」；同项目同类型未处置信号已存在时不写（去重口径对齐 `code_review_coverage_gap` 落账分支）；AdminStore 异常 WARNING 留痕不抛
-- [ ] 1.2 `core/admin_monitor.py`：`SIGNAL_SEVERITY` 登记 `"regression_scheduled_failed": "critical"`，推荐动作词表登记文案（查看项目页「测试回归」分面失败明细；可用「一键自动修复」入口转修复链；连续失败需人工核对主树最近直接提交）；告警生命周期 / 升级链按既有通用信号面接入，无需特判
+- [ ] 1.1 `core/admin_monitor.py`：新增 `REGRESSION_SCHEDULED_FAILED_SIGNAL = "regression_scheduled_failed"`；`_run_regression_checkpoint` 的 worker 在 `result.status == "failed"` 时组装并经 `self.store.append({kind: SIGNAL, ...})` 落信号——`severity="critical"`、`spec=None`、`description` 含「周期全量回归失败：N/M 例失败（run <run_id>）」、`evidence` 以「`项目名=<name>; `」前缀开头（spec-less 信号摄取解析还原 spec 的唯一入口，形态对齐 `code_review_coverage_gap` 落账 evidence），随后含 run_id / `last-run.json` 路径 / 失败数与总数 / 前 5 例 nodeid + 摘要（每例 200 字截断，超出给「…共 K 例」）/ `repo_fingerprint`（快照有则带）、`status_hash` 取「项目 + signal_type + run_id」；同项目同类型未处置信号已存在时不写（去重口径对齐 `code_review_coverage_gap` 落账分支）；AdminStore 异常 WARNING 留痕不抛
+- [ ] 1.2 `core/admin_monitor.py`：`STORED_SIGNAL_TYPES`（真源 `core/admin_monitor.py:797`）与 `SPEC_LESS_STORED_SIGNAL_TYPES`（`:888`，spec=None 形态必须同步登记——不登记则信号被摄取循环静默丢弃、Administrator 不唤起，词表注释列有 8 例落空先例与 `verify_uniform_failure` 事故）登记 `"regression_scheduled_failed"`（登记后信号按通用面被摄取升级并自动唤起 Administrator 处置，属既有升级面行为，与「不自动修复」非目标不冲突）；`SIGNAL_SEVERITY` 登记 `"regression_scheduled_failed": "critical"`，推荐动作词表登记文案（查看项目页「测试回归」分面失败明细；可用「一键自动修复」入口转修复链；连续失败需人工核对主树最近直接提交）；告警生命周期 / 升级链按既有通用信号面接入，无需特判
 
 ## 2. 转绿自动关闭
 

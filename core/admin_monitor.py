@@ -9096,7 +9096,11 @@ class AdminMonitor:
                             "人工检查该 spec 的 blocked 原因：误置假 spec 则清理/重置；"
                             "确需人工决策则处置后复位或手动更新状态"
                         ),
-                    }
+                    },
+                    # add-spec-provenance-block（tasks 3.2）：当轮 STATE 状态表
+                    # 透传——attach_trigger 就地补全 provenance 五键快照（纯
+                    # 函数零 I/O；AdminStore 落库侧对未携带条目另有兜底埋点）
+                    specs=specs,
                 )
             )
             self.logger.warning(

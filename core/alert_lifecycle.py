@@ -205,16 +205,38 @@ def build_trigger(signal_type: str, spec_name) -> "dict | None":
     }
 
 
-def attach_trigger(entry: dict) -> dict:
+def attach_trigger(entry: dict, specs=None) -> dict:
     """按条目的 signal_type/spec 就地补全 trigger 字段（写入时埋点）。
 
     signal_type 未接入闭环枚举（或条目已带 trigger）时原样返回，供
     pm_engine / admin_monitor 各告警写入点统一复用。
+
+    ``specs``（add-spec-provenance-block，tasks 3.2）：可选的当轮 STATE
+    状态表（name → entry）——提供且条目附着 spec 时，就地补全
+    ``provenance`` 五键快照（与 STATE 同源，读侧容错单源
+    ``normalize_provenance``；条目缺失/无 provenance 按全 null 快照落盘，
+    不臆造哈希值）。纯函数零 I/O（判定所需 spec 状态以此为准、不额外读
+    文件，与 evaluate_alert 同款 D3 口径）；调用方无状态表可传（或
+    AdminStore 落库兜底埋点接管）时缺省 None 行为不变。
     """
-    if isinstance(entry, dict) and not entry.get("trigger"):
+    if not isinstance(entry, dict):
+        return entry
+    if not entry.get("trigger"):
         trigger = build_trigger(entry.get("signal_type"), entry.get("spec"))
         if trigger:
             entry["trigger"] = trigger
+    if specs is not None and isinstance(specs, dict) and "provenance" not in entry:
+        spec_name = entry.get("spec")
+        if isinstance(spec_name, str) and spec_name:
+            from core.spec_provenance import normalize_provenance
+
+            state_entry = specs.get(spec_name)
+            provenance = (
+                state_entry.get("provenance")
+                if isinstance(state_entry, dict)
+                else None
+            )
+            entry["provenance"] = normalize_provenance(provenance)
     return entry
 
 

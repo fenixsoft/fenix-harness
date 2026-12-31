@@ -16,6 +16,7 @@
 - 幂等：闸门在同一 spec 多轮验证、多次放行中反复进入；报告已入库且内容未再变化时静默跳过提交，不落 WARNING，不制造告警噪声。
 - 内容认可红线：入库动作不把 `verification-report.md` 计入 spec 内容认可（`spec_has_content`）判定——该判定刻意排除报告文件，防止已合并成果因报告在盘而被盲目重实现；入库只做版本化，不触碰该判定。
 - 入库挂点链：报告本体与场景段合并入库（闸门 pre-commit 挂点，采纳流程内报告相关提交至多一次）→ done→pushed 收口（`approve_push` 内、归档收口之前）对在盘未入库或有未提交修改的报告再做一次单文件入库，规则详见 [push 收口报告入库](push-closeout-report-commit.md)；pipeline 采纳尾段的场景段渲染点保留为兜底——闸门回调未生效的轮次（未来绕过 report_gate 的新采纳路径）仍由尾段渲染闭合滞留缝隙，闸门已合并时「标题已存在即跳过」幂等判定使其零成本跳过；merge-back 与归档整目录搬迁仍是兜底防线。历史滞留报告与未入库场景段不做主动回填，其入库由归档兜底在搬迁时完成。
+- report.json summary 携带 `provenance` 溯源快照（add-spec-provenance-block）：`ensure_verification_report` 三个放行出口（present / resynthesized / synthesized）经 `_persist_summary_provenance` 注入 STATE 同源快照（读侧容错单源 `normalize_provenance`，存量条目无 provenance 按全 null）。与降级标注两点语义差：report.json 不在盘**不造底稿**（引擎是 report.json 唯一产权写手）；无 summary 键（空壳/损坏形态）不造键（防伪造引擎 schema 形态）。并发防护同款：伴生 `.lock` 串行化本模块自身 + 写前 (mtime_ns, size) 身份复核，引擎窗口内新落盘即放弃。快照为纯观测量：注入任何异常 fail-open，绝不阻断闸门放行结论。
 
 ## 溯源
 

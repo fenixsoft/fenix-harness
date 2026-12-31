@@ -13,6 +13,7 @@
 - 自动闭环不覆盖人工处理记录：`handled=True` 的条目一律跳过，字段与时间戳逐位不变。
 - 闭环判定证据只取告警条目自身时间戳（`last_seen` 缺失回落 `created`），判定输入（告警列表、当前时刻、spec 状态表）全部由调用方注入；`alert_lifecycle` 模块保持纯函数，不读写文件、不读日志、不依赖锁。
 - 自动收口只作用于人工甄别面的告警条目本身，MUST NOT 改写 disposition 记录本体（result/status 逐位不变）——处置台账不被旁路改写是 AdminMonitor 生效核查 fail-closed 契约的前提。
+- 告警条目写入时携带 `provenance` 五键快照（add-spec-provenance-block，与 STATE 同源）：两条写入管道双埋点——`attach_trigger` 可选 `specs` 形参从当轮 STATE 状态表纯函数补全（零 I/O，调用方持状态表时优先走此路，如 admin_monitor blocked_stuck 强制升级）；`AdminStore` 落库侧（append / append_if_absent / merge_signal）对未携带条目兜底补全（spec 附着条目读 STATE 条目同源优先，条目缺失回落项目级 `compute_provenance`，存量条目无 provenance 按全 null 快照落盘，不回落项目级计算）。条目已携带 provenance 时落库侧尊重调用方零重复计算；快照为纯观测量，STATE 读取 / 哈希计算任何异常回落全 null 五键、绝不阻断告警落库，且 MUST 在存储锁外执行（锁内禁 I/O）。
 
 **根因标签（cause）与 superseded 批量失效旁路**
 

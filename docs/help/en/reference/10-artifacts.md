@@ -1,6 +1,6 @@
 # Files and data map
 
-> Last updated: 2026-12-16 ｜ Applies to: ≥ v0.2.31
+> Last updated: 2026-12-31 ｜ Applies to: ≥ v0.2.31
 
 This chapter gives the complete file map of a Fenix project: where state, records, logs, and artifacts live, what each STATE.md field means, and a lookup table for where to look when something goes wrong.
 
@@ -86,6 +86,7 @@ Each SPEC occupies one entry in STATE.md, in this format:
 - implementer_run: <run-id|null>   # Latest implementer run ID
 - tester_run: <run-id|null>        # Latest verifier run ID
 - reviewer_run: <run-id|null>      # Latest plan review run ID (always set in the reviewing state)
+- provenance: <json|null>  # Provenance block (five-key JSON, explained below)
 - branch: <branch|null>    # Current/latest worktree branch
 - error: <msg|null>        # Error message (block reason/freeze reason)
 - depends_on: <null>       # Other specs this depends on
@@ -98,6 +99,8 @@ Each SPEC occupies one entry in STATE.md, in this format:
 - _token_warn_80: <bool>   # Token budget 80% alert sent marker
 - _token_alert_100: <bool> # Token budget 100% alert sent marker
 ```
+
+**Provenance block (provenance)**: written when the SPEC is registered and refreshed when an implementation or verification run finishes, it records which framework version, which prompt revision, and which configuration produced and verified this SPEC. Five keys: `harness_commit` (framework commit), `agents_sha` (aggregated prompt-file hash), and `config_sha256` (project configuration content hash) are fixed at registration time; `model` / `provider` are refreshed at the end of every implementation or verification run to the values that run actually used (the last 5 refreshes are kept in the `_provenance_history` internal key). Any key that cannot be determined is stored as null; the SPEC detail page, the verification report, and alert entries all present the same values from the same source.
 
 **Internal fields (`_` prefix)**: all `_`-prefixed fields are **passed through and persisted unconditionally** (the serialization logic in `core/state_machine.py`), and `core/state_machine.py` is the authority for the complete set. The key observable ones:
 

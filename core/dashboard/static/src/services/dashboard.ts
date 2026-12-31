@@ -1411,6 +1411,15 @@ export interface SpecDetail {
   locale?: string | null;
   // add-spec-detail-duration：累计耗时（秒），与列表页耗时列同源同口径
   total_duration?: number;
+  // add-spec-provenance-block（4.1/4.2）：SPEC 行为元组溯源五键（与 STATE
+  // 同源；缺失键为 null，界面显「—」）。_provenance_history 内部键后端不下发。
+  provenance?: {
+    harness_commit: string | null;
+    agents_sha: string | null;
+    config_sha256: string | null;
+    model: string | null;
+    provider: string | null;
+  } | null;
   // 验证结论 — 对应后端 data.py parse_verdict() 返回结构
   verdict?: {
     exists: boolean;

@@ -991,7 +991,10 @@ class TestDegradedAlertPathParity(unittest.TestCase):
     """
 
     # 条目级易变字段（id/时间戳）不参与逐字节比对
-    VOLATILE_FIELDS = {"id", "created", "updated", "handled_at"}
+    # provenance（add-spec-provenance-block 3.2）：写入时快照——重建夹具写了
+    # .fenix/config.yaml 而 baseline 未写，快照如实反映该差异；本测试的恒等
+    # 断言只钉「降级路径字节一致（按同输入）」，快照字段按波动字段排除。
+    VOLATILE_FIELDS = {"id", "created", "updated", "handled_at", "provenance"}
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

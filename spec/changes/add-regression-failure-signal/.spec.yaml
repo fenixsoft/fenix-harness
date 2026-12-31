@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-31
+locale: zh
+mode: full
+title: 周期全量回归失败落告警信号
+title_en: Emit an alert signal when the scheduled regression fails

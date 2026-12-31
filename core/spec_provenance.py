@@ -21,7 +21,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 # 五键行为元组的规范键序（契约单源：add_spec 写入 / 读侧容错 / API / UI 均按
@@ -176,3 +178,70 @@ def compute_provenance(project_root, run_record=None, *, logger=None) -> dict:
         _warn(f"config_sha256 计算失败（{config_path} 不可读：{e}），写 null")
 
     return prov
+
+
+# model / provider 刷新历史的载体键：随 provenance 子块内嵌持久化（STATE.md
+# 往返经 _normalize_state_field_value JSON 化单源承载），下划线前缀标记内部
+# 键——normalize_provenance 消费面（API / UI）按 PROVENANCE_FIELDS 白名单取
+# 键，历史不外露。
+PROVENANCE_HISTORY_FIELD = "_provenance_history"
+# 刷新历史保留条数（design D3：最近 5 条，最后一次为准）。
+PROVENANCE_HISTORY_LIMIT = 5
+
+
+def refresh_from_run(provenance, run_record) -> dict:
+    """run 收尾刷新 provenance 的 model / provider（tasks 1.2，design D3）。
+
+    只更新 ``model`` / ``provider`` 两键（哈希键不随 run 变化，收尾不重算）；
+    并维护 ``_provenance_history``：追加一条 ``{"provider", "model", "at"}``
+    快照、裁剪到最近 ``PROVENANCE_HISTORY_LIMIT`` 条（最后一次为准）。
+
+    ``provenance`` 就地更新并原样返回（便于链式调用）；``_provenance_history``
+    缺失 / 非 list / STATE 往返后的 JSON 串形态均容错重建，不抛出。
+
+    Args:
+        provenance: 五键字典（注册时写入的形态；缺键按全 null 补齐）。
+        run_record: 该 run 的收尾结构化记录（dict ``{"provider", "model"}``；
+            AgentRunResult 形态按 provider_used / model_used 兜底读取）。
+    """
+    if not isinstance(provenance, dict):
+        raise TypeError("provenance 必须为 dict（五键字典）")
+    for key in PROVENANCE_FIELDS:
+        provenance.setdefault(key, None)
+
+    record = run_record
+    if record is not None and not isinstance(record, dict):
+        record = {
+            "provider": getattr(record, "provider_used", None),
+            "model": getattr(record, "model_used", None),
+        }
+    provider = None
+    model = None
+    if isinstance(record, dict):
+        if record.get("provider"):
+            provider = str(record["provider"])
+        if record.get("model"):
+            model = str(record["model"])
+    provenance["provider"] = provider
+    provenance["model"] = model
+
+    history = provenance.get(PROVENANCE_HISTORY_FIELD)
+    if isinstance(history, str):
+        # STATE.md 往返后的 JSON 串形态（读侧对 _provenance_history 不做
+        # 类型归一，此处消费点单源容错）
+        try:
+            history = json.loads(history)
+        except (json.JSONDecodeError, ValueError, RecursionError):
+            history = None
+    if not isinstance(history, list):
+        history = []
+    history = list(history)
+    history.append(
+        {
+            "provider": provider,
+            "model": model,
+            "at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    provenance[PROVENANCE_HISTORY_FIELD] = history[-PROVENANCE_HISTORY_LIMIT:]
+    return provenance

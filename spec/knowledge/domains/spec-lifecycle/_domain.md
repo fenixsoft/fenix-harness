@@ -1,5 +1,5 @@
 # SPEC 生命周期
-> 最后更新：2026-12-17 15:50 UTC+8
+> 最后更新：2026-12-31 17:49 UTC+8
 
 SPEC 生命周期。本域能力页清单如下。
 
@@ -30,8 +30,9 @@ SPEC 生命周期。本域能力页清单如下。
 | [fast-track-mode](fast-track-mode.md) | 快车道执行模式 | 2026-10-08 04:02 |
 | [fast-track-mode-selection](fast-track-mode-selection.md) | 快车道选道判定 | 2026-10-03 04:59 |
 | [fast-track-scale-precheck](fast-track-scale-precheck.md) | 快车道规模预检 | 2026-10-03 04:59 |
-| [spec-lifecycle-state-model](spec-lifecycle-state-model.md) | SPEC 生命周期状态机与 STATE.md 原子读写（含冻结现场字段保全缺口与人工解冻显式 status 纪律） | 2026-11-04 16:30 |
+| [spec-lifecycle-state-model](spec-lifecycle-state-model.md) | SPEC 生命周期状态机与 STATE.md 原子读写（含冻结现场字段保全缺口、人工解冻显式 status 纪律、provenance 溯源子块 STATE 落盘形态） | 2026-12-31 17:49 |
 | [platform-port-observability-checklist](platform-port-observability-checklist.md) | 平台移植类 SPEC 观测交付检查单（起草+评审双生效点） | 2026-10-11 03:32 |
 | [docs-impact-gates](docs-impact-gates.md) | 文档影响同步三闸门（起草义务/评审核查/收尾 docs-lint 条件注入，截止豁免语义） | 2026-12-04 00:33 |
 | [spec-authoring-conventions](spec-authoring-conventions.md) | SPEC 立项与成文定调（设计定稿前置立项入口、Scenario 优过正文、配置项必须同步设置界面） | 2026-11-04 17:07 |
 | [spec-chinese-title](spec-chinese-title.md) | SPEC 展示标题 display name（双语两字段 title=项目 locale 语言标题 + title_en 英文、立项双通道一次生成、读侧 read_spec_titles 活跃优先归档回退与 API 两字段透传、前端 pickSpecTitle 按界面语言三级回退与两种标题命中搜索、晋升 lint title 必填 title_en/locale 缺失仅告警、活跃集双语齐备由 backfill_spec_title_en.py verify 审计与跨项目 report 只读盘点、id/name 语义分离） | 2026-12-17 15:50 |
+| [spec-provenance](spec-provenance.md) | SPEC 记录行为元组溯源（五键 harness/agents/config/model/provider 快照、注册写入与实现/验证 run 收尾刷新最后一次为准、读侧容错单源 normalize_provenance、fail-open 纯观测、API 与详情页 null→「—」） | 2026-12-31 17:49 |

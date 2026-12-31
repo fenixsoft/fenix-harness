@@ -400,3 +400,4 @@
 ## [2026-12-31 13:02 UTC+8] distill | add-regression-failure-signal（第 1 轮，自动提交落库，折叠入库 2 条）
 ## [2026-12-31 17:43 UTC+8] fold | magicmock-escape-attribution.md 折叠失败滞留：spec/knowledge/domains/time-semantics/timelib-consolidation.md: sources 指向不存在的目录: spec/changes/evo-fix-timelib-guard-red
 ## [2026-12-31 17:49 UTC+8] fold | regression-cmd-dual-channel-double-collection.md 折叠失败滞留：spec/knowledge/domains/time-semantics/timelib-consolidation.md: sources 指向不存在的目录: spec/changes/evo-fix-t
+## [2026-12-31 17:58 UTC+8] distill | add-spec-provenance-block（第 1 轮，自动提交落库）

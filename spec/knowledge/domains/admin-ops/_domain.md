@@ -1,5 +1,5 @@
 # 管理员运营与告警
-> 最后更新：2026-12-31 15:20 UTC+8
+> 最后更新：2026-12-31 17:49 UTC+8
 
 管理员运营与告警：Administrator 自愈 agent、健康监视与异常探测（daemon_errors 升级面自愈签名豁免注册表，含 provider 链失败签名族双子串锚定）与超龄告警催办（未处理升级/信号类告警 24h 附载与 72h severity 升档）、处置留痕与运维记录视图、维护型工作登记台账、人工裁决选择题、告警生命周期与调查叙事读侧（生成已退役）、告警台账 disposition 闭合通路矩阵、运维菜单告警徽标、告警面板验证夹具种子、请求型信号前置探测闭环、孤儿处置生效核查收敛、环境阻塞族处置闭环自动接续重验直通道与回执落地校验、周期回归失败信号（critical 落账、转绿自动关闭）、升级处置链（Admin→Arbiter→人工）的路由配额与可观测配置、链终点推荐项分级自动执行、Arbiter 自主裁决车道与处置黑名单救回机械防线、SPEC 软删除/归档双通道联动关闭关联告警与悬空告警丢弃幂等收口。本域能力页清单如下（个别条目由后续回填批次产出，落盘后升级为链接）。
 
@@ -29,7 +29,7 @@
 | [admin-choices-contract](admin-choices-contract.md) | 裁决选择题 admin 侧契约（choice_payload 载荷通道与缺载荷 fail-closed 硬门、场景修订禁越道手改、复发型主树散件当场根治铁律） | 2026-10-31 16:31 |
 | [adjudication-choice-scope-guard](adjudication-choice-scope-guard.md) | 裁决 choice 作用域守卫与结果前置回写（全局信号拒 spec 作用域动作、写副作用动作绑定 signal_type 收口、失败记 failed 保留待重审） | 2026-10-26 13:52 |
 | [adjudication-alert-narrative](adjudication-alert-narrative.md) | 转人工裁决告警调查叙事（生成链已退役零生成不变式；读侧合并渲染历史侧车+arbiter 报告两源、侧车辅助与配置收缩单态） | 2026-11-12 18:23 |
-| [alert-lifecycle](alert-lifecycle.md) | 告警生命周期自动闭环（spec 附着条件解除消解含验证翻绿/终态裁决收口，升级与信号双 kind 皆然＋瞬态族签名安静自愈＋根因标签 cause 与同根因修复观测点批量失效 superseded 旁路） | 2026-12-05 10:24 |
+| [alert-lifecycle](alert-lifecycle.md) | 告警生命周期自动闭环（spec 附着条件解除消解含验证翻绿/终态裁决收口，升级与信号双 kind 皆然＋瞬态族签名安静自愈＋根因标签 cause 与同根因修复观测点批量失效 superseded 旁路；条目写入携带 provenance 溯源快照） | 2026-12-31 17:49 |
 | [alert-lifecycle-closure](alert-lifecycle-closure.md) | 告警台账闭合联动通路（disposition 闭合面：aging 子集人工清账、处置收尾按 run 组联动、滞留链幂等对账、指纹收编关联收口、升级器主体终态预检与 aging 痕静默闭合不关源告警、SPEC 归档通道 SPEC_ARCHIVED_BY 独立署名联动；closed-by-disposition/closed-by-sibling-reconcile 三分审计口径） | 2026-12-05 10:48 |
 | [alert-resolve](alert-resolve.md) | 告警一键裁决处置端点（一次选择完整闭环；人工失败路径零落痕与 Admin 链留痕回执分界） | 2026-11-17 11:09 |
 | [alert-fixture-seeds](alert-fixture-seeds.md) | 告警面板验证夹具种子（真实 AdminStore 通道写入不打标进缺省聚合、幂等含未处理态恢复、无 teardown 设计内遗留、[provfix-seed] 判别签名与清理路径） | 2026-11-12 17:36 |

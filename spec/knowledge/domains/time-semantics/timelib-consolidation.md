@@ -1,7 +1,7 @@
 # 时间原语统一模块 timelib
 
-<!-- knowledge: capability=timelib-consolidation rev=3
-     sources=spec/archive/2026-10-07-add-timelib-consolidation-layer,spec/archive/2026-10-07-add-timelib-callsite-migration,spec/changes/evo-fix-timelib-guard-red-streak -->
+<!-- knowledge: capability=timelib-consolidation rev=4
+     sources=spec/archive/2026-10-07-add-timelib-consolidation-layer,spec/archive/2026-10-07-add-timelib-callsite-migration,spec/archive/2026-12-31-evo-fix-timelib-guard-red-streak -->
 
 `core/timelib.py` 是全框架唯一的时间原语模块：一切时间的产生、解析、序列化与人读渲染都经它进行，并在此之上固化「存储 aware UTC、渲染本地时区」的分层约定，消除各模块对无时区时间戳各自解读的分叉。
 
@@ -28,4 +28,4 @@
 
 - 2026-10-07 add-timelib-consolidation-layer（spec/archive/2026-10-07-add-timelib-consolidation-layer） — 新增能力：timelib 六函数契约与模块外禁直调、naive 按本地唯一解读、分层时区约定、四处读侧统一与重复轮子收拢、AST 守卫棘轮（白名单只许收缩 + 僵尸条目报失败）
 - 2026-10-07 add-timelib-callsite-migration（spec/archive/2026-10-07-add-timelib-callsite-migration） — 修改：废除「self_review 窗口气泡保持 naive 本地」（窗口整体迁 aware UTC，见 [存量时间调用点迁移完成性契约](timelib-callsite-migration.md)）；守卫白名单清零、naive 解读收敛为纯读侧兼容面
-- 2026-11-27 evo-fix-timelib-guard-red-streak（spec/changes/evo-fix-timelib-guard-red-streak/） — 修订：守卫新增 KNOWN_RED_BASELINE 已知红基线机制（带理由与到期日的临时登记清单、超期即失败回绿时限、违例消失即失败提示收缩、与永久白名单互不混用——新违例只许登记基线不许回填白名单）；固化 epoch 日分桶 UTC 日桶口径（三份同晚交付引入的五处白名单外违例已由外部收拢 timelib 原语回绿，本 SPEC 保留机制与口径）；TIME_WHITELIST 零豁免稳态语义不变
+- 2026-11-27 evo-fix-timelib-guard-red-streak（spec/archive/2026-12-31-evo-fix-timelib-guard-red-streak/） — 修订：守卫新增 KNOWN_RED_BASELINE 已知红基线机制（带理由与到期日的临时登记清单、超期即失败回绿时限、违例消失即失败提示收缩、与永久白名单互不混用——新违例只许登记基线不许回填白名单）；固化 epoch 日分桶 UTC 日桶口径（三份同晚交付引入的五处白名单外违例已由外部收拢 timelib 原语回绿，本 SPEC 保留机制与口径）；TIME_WHITELIST 零豁免稳态语义不变

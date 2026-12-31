@@ -1,6 +1,6 @@
 # 验证报告落盘即入库
-<!-- knowledge: capability=verification-report rev=6
-     sources=spec/archive/2026-10-05-evo-add-verification-report-commit-on-write,spec/archive/2026-10-06-evo-add-push-closeout-verification-report-commit,spec/archive/2026-10-06-evo-verify-report-scenario-section-commit,spec/archive/2026-10-30-evo-verification-report-closeout-single-commit -->
+<!-- knowledge: capability=verification-report rev=7
+     sources=spec/archive/2026-10-05-evo-add-verification-report-commit-on-write,spec/archive/2026-10-06-evo-add-push-closeout-verification-report-commit,spec/archive/2026-10-06-evo-verify-report-scenario-section-commit,spec/archive/2026-10-30-evo-verification-report-closeout-single-commit,spec/changes/add-spec-provenance-block -->
 
 验证报告 `spec/changes/<spec>/verification-report.md` 的版本化入库能力：报告写盘成功即同步提交进版本库，使「落盘」与「入库」合一，验证结论（含场景集演进小节）在归档前就有版本化留痕。
 
@@ -24,3 +24,4 @@
 - 2026-10-06 evo-add-push-closeout-verification-report-commit（spec/archive/2026-10-06-evo-add-push-closeout-verification-report-commit） — 修改本页：入库挂点链规则补入 done→pushed 收口二次入库挂点（push 收口细则独立成页 [push-closeout-report-commit](push-closeout-report-commit.md)），兜底防线表述同步收敛
 - 2026-10-06 evo-verify-report-scenario-section-commit（spec/archive/2026-10-06-evo-verify-report-scenario-section-commit） — 修改本页：入库挂点链补入场景段写盘即入库挂点（采纳流程渲染写回后立即单文件幂等提交、跨模块消费走公开别名、失败仅 WARNING 不扰主流程、非 git 静默跳过、每报告至多一段故额外提交至多一次、存量不回填）
 - 2026-10-30 evo-verification-report-closeout-single-commit（spec/archive/2026-10-30-evo-verification-report-closeout-single-commit） — 修改本页：「场景段写盘即入库」与「入库挂点链」改写为场景段随闸门提交一并入库、采纳流程内报告相关提交至多一次（同秒双提交流水线去重）；push 收口与渲染函数直调路径不变，尾段渲染点降级为兜底防线
+- 2026-12-31 add-spec-provenance-block（spec/changes/add-spec-provenance-block/） — 新增 report.json summary 携带 provenance 溯源快照规则：三放行出口注入 STATE 同源快照、不造底稿与不造 summary 键两语义差、伴生锁与身份复核并发防护、fail-open 不阻断闸门放行

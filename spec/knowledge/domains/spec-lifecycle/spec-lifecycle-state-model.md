@@ -1,4 +1,4 @@
-<!-- knowledge: capability=spec-lifecycle-state-model rev=4 origin=prehistoric sources=git:44e1443ba-..2026-09-02 -->
+<!-- knowledge: capability=spec-lifecycle-state-model rev=5 origin=prehistoric sources=git:44e1443ba-..2026-09-02 -->
 
 # SPEC 生命周期状态模型
 
@@ -19,7 +19,7 @@ SPEC 生命周期由 `core/state_machine.py` 的有限状态机管理，`STATE.m
 - `update_spec` 以落盘完成为返回前提，调用方可依赖「返回即已持久化」语义。
 - 冻结现场字段保全：冻结 entry 的 error 字段随冻结现场一并保全，解冻前不得被任何写路径置空。已知开放缺口：daemon 重启后存在冻结 entry 的 error 被清空的观测（frozen 保持 True、error 变 null），写入方疑似 dashboard admin 侧以无 logger 的 StateMachine 实例直写，尚未定位修复——凡依赖冻结 error 做判读，先核对字段实际在位。
 - 人工解冻纪律：`unfreeze_spec` MUST 显式传 `status=<原状态>`——缺省兜底 ready 是陷阱（reviewing 等原状态会被压平）；官方通道经 `parse_orig_status` 从冻结 error 文案解析原状态回传。半死态直修：结构化冻结的 error 被 cancel 等路径清掉后残留 `frozen: True` 时，`is_spec_frozen` 失效、API unfreeze no-op——须以 `StateMachine.unfreeze_spec(spec, status=<原状态>)` 直修；先删除引发冻结的问题文件再解冻（解冻后拾取仅约 1 秒，不留修复窗口）。
-- `provenance` 溯源子块（add-spec-provenance-block，`core/spec_provenance.py`）：每条 SPEC 条目携带行为元组五键 `{harness_commit, agents_sha, config_sha256, model, provider}`，注册（add_spec）时写入、实现 / 验证 run 收尾（runner 成功与失败终态路径）刷新 model/provider（最后一次为准，刷新历史 `_provenance_history` 内嵌保留最近 5 条；`agents_sha` = agents/*.md 按文件名排序逐个 `git hash-object` 聚合 sha256）。落盘形态：provenance 为普通键、已入 `SERIALIZED_FIELDS` 白名单（白名单外普通键 serialize 静默丢弃），嵌套 dict 值由固定字段循环复用 `_normalize_state_field_value` 紧凑 JSON 承载；读侧 json.loads 归一回 dict、损坏形态容错 None。消费侧容错单源 `normalize_provenance`：存量条目无 provenance / 非 dict / 半残 dict 一律归全 null 五键（API 与界面 null → 「—」，`_provenance_history` 内部键不外露）。计算任一输入不可得该键写 null；config.yaml 文件缺失是合法稳态（静默 null），其余读不动才 WARNING；溯源观测 fail-open，绝不阻断注册与 run 收尾。
+- `provenance` 溯源子块（add-spec-provenance-block）：每条 SPEC 条目携带五键行为元组溯源块，注册（add_spec）时写入、实现 / 验证 run 收尾刷新——能力规则与取值口径单源见 [SPEC 行为元组溯源](spec-provenance.md)。本页职责限于 STATE 落盘形态：provenance 为普通键、已入 `SERIALIZED_FIELDS` 固定字段白名单（白名单外普通键会被 serialize 静默丢弃），嵌套 dict 值由固定字段循环复用 `_normalize_state_field_value` 紧凑 JSON 承载；读侧 json.loads 归一回 dict、损坏形态容错 None；注册路径的哈希计算在状态机锁外执行（锁内禁 I/O 与子进程），失败以全 null 子块继续注册、绝不阻断。
 
 ## 溯源
 
@@ -27,3 +27,4 @@ SPEC 生命周期由 `core/state_machine.py` 的有限状态机管理，`STATE.m
 - 2026-11-04 memory-distill-open-gaps-hazards（spec/knowledge/_inbox/done/memory-distill-open-gaps-hazards.md） — 折叠冻结现场字段保全规则与其已知开放缺口（daemon 重启后冻结 error 被清空、写入方疑似 NullLogger StateMachine 直写、未定位修复）
 - 2026-11-04 memory-distill-ops-runbook（spec/knowledge/_inbox/done/memory-distill-ops-runbook.md） — 折叠人工解冻纪律：unfreeze 显式传 status（缺省 ready 兜底陷阱）、frozen 残留半死态以 unfreeze_spec(status=原状态) 直修、先删问题文件再解冻
 - 2026-12-04 add-integration-verify（spec/changes/add-integration-verify/） — 新增 integrating 状态与 gate 轮语义：VERIFIED→INTEGRATING 门禁自动路径、INTEGRATING:[done,bug-found]、轮次独立台账不写 STATE.md、done 追加/重发轮非 gate、车道缺席零差异
+- 2026-12-31 add-spec-provenance-block（spec/changes/add-spec-provenance-block/） — 新增 provenance 溯源子块的 STATE 落盘形态规则：普通键入 SERIALIZED_FIELDS 白名单、嵌套 dict 紧凑 JSON 承载、读侧损坏容错、注册路径锁外计算 fail-open；能力核心规则独立成页 [spec-provenance](spec-provenance.md)

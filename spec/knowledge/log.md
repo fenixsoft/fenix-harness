@@ -394,3 +394,4 @@
 ## [2026-12-31 04:00 UTC+8] lint | audit 体检（修 0 / 转写 0 / 待人工 65 / 过 8）
 ## [2026-12-31 04:00 UTC+8] lint | _inbox 积压提醒：4 条滞留（最老 8 天），等待 distill 轮折叠
 ## [2026-12-31 12:42 UTC+8] fold | 2026-12-27-stray-wip-docs-batch-recurrence-playbook-reapply.md 折叠入库
+## [2026-12-31 12:45 UTC+8] fold | magicmock-escape-attribution.md 折叠失败滞留：spec/knowledge/domains/worktree-vc/maintree-stray-wip-sweep.md: sources 指向不存在的目录: spec/changes/evo-persist-stray-tracked

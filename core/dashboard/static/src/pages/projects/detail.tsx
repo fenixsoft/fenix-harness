@@ -2149,6 +2149,18 @@ export default function SpecDetailPage() {
     );
   };
 
+  // 溯源哈希渲染（add-spec-provenance-block 4.2）：只读展示，null → 「—」；
+  // 长哈希前 12 位 + Tooltip 全量（纯展示 aid，无操作控件）。
+  const renderProvHash = (value?: string | null) => {
+    if (!value) return '—';
+    const shown = value.length > 12 ? `${value.slice(0, 12)}…` : value;
+    return (
+      <Tooltip title={value}>
+        <Typography.Text code style={{ fontSize: 12 }}>{shown}</Typography.Text>
+      </Tooltip>
+    );
+  };
+
   return (
     // spec-detail-page 标记类：页级 chrome 作用域挂点（overview-page 同族模式），
     // global.less 借 :has() 给内容区顶呼吸带垫 16px（2026-11-06 用户指令：
@@ -2231,6 +2243,24 @@ export default function SpecDetailPage() {
           <Descriptions.Item label={intl.formatMessage({ id: 'projects.detail.field.cost' })}>
             {/* 三态渲染抽 renderCostCell 局部函数（code-review item c82855079fcb） */}
             {renderCostCell()}
+          </Descriptions.Item>
+          {/* SPEC 行为元组溯源块（add-spec-provenance-block 4.2）：只读展示
+              五键，null 显「—」（design D4，禁止 0 伪装）。哈希键经
+              renderProvHash 截断 + Tooltip 全量；model / provider 纯文本。 */}
+          <Descriptions.Item label={intl.formatMessage({ id: 'projects.detail.field.provHarness' })}>
+            {renderProvHash(detail?.provenance?.harness_commit)}
+          </Descriptions.Item>
+          <Descriptions.Item label={intl.formatMessage({ id: 'projects.detail.field.provAgents' })}>
+            {renderProvHash(detail?.provenance?.agents_sha)}
+          </Descriptions.Item>
+          <Descriptions.Item label={intl.formatMessage({ id: 'projects.detail.field.provConfig' })}>
+            {renderProvHash(detail?.provenance?.config_sha256)}
+          </Descriptions.Item>
+          <Descriptions.Item label={intl.formatMessage({ id: 'projects.detail.field.provProvider' })}>
+            {detail?.provenance?.provider || '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label={intl.formatMessage({ id: 'projects.detail.field.provModel' })}>
+            {detail?.provenance?.model || '—'}
           </Descriptions.Item>
         </Descriptions>
       </Card>

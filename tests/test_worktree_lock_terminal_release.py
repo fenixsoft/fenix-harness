@@ -94,6 +94,11 @@ def make_runner(wm, logger):
     runner = AgentRunner.__new__(AgentRunner)
     runner.worktree_manager = wm
     runner.logger = logger
+    # SPEC 行为元组溯源（add-spec-provenance-block tasks 2.1）在 run 终态
+    # 收尾链新增 state_machine 消费点（provenance 刷新，fail-open）；生产
+    # __init__ 恒装配该实例属性，裸装配夹具须同步补装。MagicMock 的
+    # read_all().get() 返回非 dict 条目 → 刷新静默返回 False，零噪声。
+    runner.state_machine = mock.MagicMock()
     # 终态收尾链的旁路协作件（宿主变更登记 / dev-server 停机）打桩，
     # 本文件关注点仅 spec 锁释放。
     runner._dispatch_host_change_rollback_on_failure = mock.MagicMock()

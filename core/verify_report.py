@@ -560,6 +560,101 @@ def _persist_degrade_annotation(project_root, spec_name, annotation) -> None:
         pass
 
 
+def _persist_summary_provenance(project_root, spec_name, logger=None) -> None:
+    """把 STATE 同源的 provenance 快照注入 report.json summary（tasks 3.1）。
+
+    add-spec-provenance-block：report.json summary 增 ``provenance``（五键
+    行为元组，与 STATE 条目同源——读侧容错单源 normalize_provenance，存量
+    条目无 provenance 视为全 null）。纯观测量：写入失败静默跳过，绝不阻断
+    报告闸门放行结论。
+
+    与 ``_persist_degrade_annotation`` 的两点语义差（故独立实现而非共享）：
+    report.json **不在盘时不造底稿**（引擎是 report.json 的唯一产权写手，
+    合成路径本就不产 report.json）；注入点为 ``summary.provenance`` 而非
+    顶层键。并发防护同款：伴生 ``.lock`` 串行化本模块自身 + 写前
+    (mtime_ns, size) 身份复核，引擎窗口内新落盘即放弃（宁可丢快照不用旧
+    底稿覆盖引擎新报告）。
+    """
+    report_path = (
+        Path(project_root)
+        / ".fenix"
+        / "verify-progress"
+        / safe_component(spec_name)
+        / "report.json"
+    )
+    if not report_path.is_file():
+        return
+    try:
+        from core.spec_provenance import normalize_provenance
+        from core.state_machine import StateMachine
+
+        # STATE 同源快照（闸门时点 STATE.md 已含注册时写入的 provenance；
+        # 条目缺失/损坏经 normalize_provenance 兜全 null，不臆造哈希值）
+        sm = StateMachine(Path(project_root) / ".fenix" / "STATE.md", logger)
+        entry = sm.read_all().get(spec_name)
+        snapshot = normalize_provenance((entry or {}).get("provenance"))
+
+        try:
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            lf = open(report_path.parent / f".{report_path.name}.lock", "w")
+        except OSError:
+            lf = None
+        try:
+            if lf is not None and not _acquire_advisory_lock(lf, spec_name):
+                lf.close()
+                lf = None
+            baseline = _report_file_identity(report_path)
+            if baseline is None:
+                return
+            try:
+                loaded = json.loads(report_path.read_text(encoding="utf-8"))
+            except (
+                OSError,
+                json.JSONDecodeError,
+                UnicodeDecodeError,
+                RecursionError,
+            ):
+                return  # 不可读：跳过本次快照，保留原文件
+            if not isinstance(loaded, dict):
+                return
+            data = loaded
+            summary = data.get("summary")
+            if not isinstance(summary, dict):
+                # 无 summary（空壳/损坏形态）不造键——summary 是引擎 schema
+                # 的一部分，缺它说明 report.json 非引擎完整产物，注入会伪造
+                # 形态（与 degrade 空壳路径「读侧拒收」口径一致）。
+                return
+            summary["provenance"] = snapshot
+            if _report_file_identity(report_path) != baseline:
+                if logger is not None:
+                    logger.warning(
+                        "verify_report",
+                        f"provenance 快照放弃落盘 '{spec_name}'：report.json "
+                        f"在读-改-写窗口内被并发改写（身份复核不一致），丢弃"
+                        f"纯观测量快照以保全引擎新写报告",
+                    )
+                return
+            _atomic_write(
+                report_path, json.dumps(data, ensure_ascii=False, indent=2)
+            )
+        finally:
+            if lf is not None:
+                try:
+                    flock_release(lf)
+                except OSError:
+                    pass
+                lf.close()
+    except (OSError, TypeError, ValueError):
+        pass
+    except Exception as e:  # noqa: BLE001 — 快照是纯观测量，任何异常不阻断闸门
+        if logger is not None:
+            logger.warning(
+                "verify_report",
+                f"provenance 快照注入失败 '{spec_name}'（fail-open）: "
+                f"{type(e).__name__}: {e}",
+            )
+
+
 # ── 渲染 ─────────────────────────────────────────────────────────
 
 
@@ -1709,6 +1804,7 @@ def ensure_verification_report(project_root, spec_name, logger=None, pre_commit=
         if not unreadable and not _report_is_superseded(project_root, spec_name, existing):
             # Agent 已写报告且与本轮裁决一致：原样保留，不覆盖、不改 mtime；
             # 文件既已在盘，落盘即入库（present 是验证 Agent 自写报告的主路径）
+            _persist_summary_provenance(project_root, spec_name, logger)
             _run_pre_commit()
             _commit_verification_report(project_root, spec_name, logger)
             return {"ok": True, "action": "present"}
@@ -1727,6 +1823,7 @@ def ensure_verification_report(project_root, spec_name, logger=None, pre_commit=
                         f"验证报告闸门：'{spec_name}' 报告属上一轮残留"
                         f"（本轮裁决已变更），已重新合成覆盖",
                     )
+            _persist_summary_provenance(project_root, spec_name, logger)
             _run_pre_commit()
             _commit_verification_report(project_root, spec_name, logger)
             return {"ok": True, "action": "resynthesized"}
@@ -1782,6 +1879,7 @@ def ensure_verification_report(project_root, spec_name, logger=None, pre_commit=
                 "verify_report",
                 f"验证报告闸门：'{spec_name}' 报告缺失，已由框架合成",
             )
+        _persist_summary_provenance(project_root, spec_name, logger)
         _run_pre_commit()
         _commit_verification_report(project_root, spec_name, logger)
         return {"ok": True, "action": "synthesized"}

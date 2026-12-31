@@ -170,10 +170,15 @@ def compute_provenance(project_root, run_record=None, *, logger=None) -> dict:
                     f"{len(blob_shas)} != 文件数 {len(md_files)}），写 null"
                 )
 
-    # config_sha256：项目 .fenix/config.yaml 落盘内容哈希（文件缺失/不可读 → null）
+    # config_sha256：项目 .fenix/config.yaml 落盘内容哈希。文件缺失（从未写过
+    # 配置的新项目 / 测试 fixture）是合法稳态而非异常 → 静默 null（逐次 WARNING
+    # 会对每次注册刷噪，破坏「警告必有信号」的观测纪律）；其余 I/O 异常
+    # （权限抖动等真读不动）才 WARNING。
     config_path = Path(project_root) / ".fenix" / "config.yaml"
     try:
         prov["config_sha256"] = hashlib.sha256(config_path.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        pass
     except OSError as e:
         _warn(f"config_sha256 计算失败（{config_path} 不可读：{e}），写 null")
 

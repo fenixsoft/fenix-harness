@@ -1,7 +1,7 @@
 # 测试工程
-> 最后更新：2026-11-27 17:55 UTC+8
+> 最后更新：2026-12-31 15:20 UTC+8
 
-测试工程：测试套件自身的结构、隔离、守卫与编写设计纪律，以及全量回归的声明、执行与展示。测试基建版本控制与忽略规则收敛（`.test/` tracked、忽略规则两类可归因、attic 留档区）、Docker 集成测试环境（一键编排、凭据注入与网络故障判别）与 sink/store/服务装配链的真实工厂集成断言纪律也在此域。本域能力页清单如下。
+测试工程：测试套件自身的结构、隔离、守卫与编写设计纪律，以及全量回归的声明、执行与展示（含周期回归失败告警信号）。测试基建版本控制与忽略规则收敛（`.test/` tracked、忽略规则两类可归因、attic 留档区）、Docker 集成测试环境（一键编排、凭据注入与网络故障判别）与 sink/store/服务装配链的真实工厂集成断言纪律也在此域。本域能力页清单如下。
 
 ## 能力页
 
@@ -19,6 +19,7 @@
 | [regression-coverage](regression-coverage.md) | 语义回归覆盖 | 2026-10-03 04:59 |
 | [test-regression-declaration](test-regression-declaration.md) | 回归声明 | 2026-10-03 04:59 |
 | [test-regression-execution](test-regression-execution.md) | 回归执行 | 2026-10-03 04:59 |
+| [regression-failure-signal](regression-failure-signal.md) | 周期回归失败信号（critical 落账 / 同类型未处置去重 / 转绿自动关闭 / 快照 trigger 来源标注 / 与 code_fix_regression_failed 分工） | 2026-12-31 15:20 |
 | [test-regression-view](test-regression-view.md) | 回归视图页签 | 2026-10-07 03:30 |
 | [regression-issues-rerun](regression-issues-rerun.md) | 定向子集回归触发链（错误/长耗时重跑） | 2026-10-07 03:30 |
 | [callsite-arity-guard](callsite-arity-guard.md) | 校验函数调用点参数守卫 | 2026-10-03 04:59 |

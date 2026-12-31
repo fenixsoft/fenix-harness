@@ -1714,6 +1714,11 @@ def spec_detail(project_root, spec_name: str, entry: dict) -> dict:
         "branch": entry.get("branch"),
         "implementer_run": entry.get("implementer_run"),
         "tester_run": entry.get("tester_run"),
+        # SPEC 行为元组溯源块（add-spec-provenance-block tasks 4.1）：五键
+        # 快照随详情响应下发（读侧容错单源 normalize_provenance——存量条目
+        # 无 provenance 视为全 null，前端 null → 「—」；_provenance_history
+        # 内部键不外露）
+        "provenance": _spec_provenance_view(entry),
         "tasks": tasks,
         "tasks_note": _facade.tasks_note(project_root, spec_name, spec_status, groups=tasks),
         "run_progress": _facade.run_task_progress(project_root, spec_name),
@@ -1775,6 +1780,20 @@ def _int_or_zero(value):
     except (TypeError, ValueError, OverflowError):
         # OverflowError：非有限浮点（int(float('inf'))），同 _judge_stat_or_none 口径。
         return 0
+
+
+def _spec_provenance_view(entry: dict) -> dict:
+    """STATE 条目的 provenance 五键展示形态（add-spec-provenance-block 4.1）。
+
+    读侧容错单源 normalize_provenance：存量条目无 provenance / STATE 往返
+    损坏 → 全 null 五键（前端 null 键显「—」，禁止 0 伪装）；
+    ``_provenance_history`` 等内部键不外露。
+    """
+    from core.spec_provenance import normalize_provenance
+
+    return normalize_provenance(
+        entry.get("provenance") if isinstance(entry, dict) else None
+    )
 
 
 def _token_usage_view(entry: dict) -> dict:

@@ -302,6 +302,53 @@ test('isSubsetSnapshot / subsetScopeNote 纯函数口径', async () => {
   assert.equal(mod.subsetScopeNote(ALL_GREEN), '', '全量快照无说明（空串不渲染）');
 });
 
+// ── 快照来源标签（add-regression-failure-signal 3.3）──────────────────
+
+test('triggerSourceLabel 三态 id 与缺字段空串', async () => {
+  const mod = await loadTab();
+  assert.equal(
+    mod.triggerSourceLabel({ ...ALL_GREEN, trigger: 'scheduled' }),
+    'projects.regression.trigger.scheduled',
+    '周期回归返回 scheduled 键',
+  );
+  assert.equal(
+    mod.triggerSourceLabel({ ...ALL_GREEN, trigger: 'manual' }),
+    'projects.regression.trigger.manual',
+    '手动触发返回 manual 键',
+  );
+  assert.equal(
+    mod.triggerSourceLabel({ ...ALL_GREEN, trigger: 'code_fix' }),
+    'projects.regression.trigger.codeFix',
+    '修复链回归返回 codeFix 键',
+  );
+  assert.equal(mod.triggerSourceLabel(ALL_GREEN), '', '存量快照缺 trigger 不显示标签');
+  assert.equal(mod.triggerSourceLabel(null), '', 'null 快照不显示标签');
+  assert.equal(mod.triggerSourceLabel({ trigger: 'unknown' }), '', '未知值不显示标签');
+});
+
+test('statusTagRow 按 trigger 渲染来源标签；缺字段不渲染', async () => {
+  const mod = await loadTab();
+  const scheduledHtml = renderNode(
+    mod.statusTagRow({ ...ALL_GREEN, trigger: 'scheduled' }),
+  );
+  assert.ok(
+    scheduledHtml.includes(zhVal('projects.regression.trigger.scheduled')),
+    'scheduled 快照展示「周期回归」来源标签',
+  );
+  const fixHtml = renderNode(
+    mod.statusTagRow({ ...ALL_GREEN, trigger: 'code_fix' }),
+  );
+  assert.ok(
+    fixHtml.includes(zhVal('projects.regression.trigger.codeFix')),
+    'code_fix 快照展示「修复链回归」来源标签',
+  );
+  const bareHtml = renderNode(mod.statusTagRow(ALL_GREEN));
+  assert.ok(
+    !bareHtml.includes(zhVal('projects.regression.trigger.scheduled')),
+    '缺 trigger 存量快照不渲染来源标签',
+  );
+});
+
 // ── 真组件模块链完整性（services 桩下 guide 态 SSR 不抛异常）─────────
 
 test('真组件 SSR（guide 态）：新 services import 链完整、渲染不抛异常', async () => {

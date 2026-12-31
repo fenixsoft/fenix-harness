@@ -1535,6 +1535,7 @@ def run_and_write_regression(
     logger=None,
     lock_root=None,
     run_scope: Optional[str] = None,
+    trigger: Optional[str] = None,
 ) -> Dict[str, Any]:
     """执行回归并写入快照盘（write_result），返回结果 dict。
 
@@ -1551,6 +1552,12 @@ def run_and_write_regression(
     stamp 进结果 dict（单点覆盖全部状态路径——passed/failed/timeout/
     parse_error 同一写盘口）；仅子集改写实际生效时由门面传 ``"issues"``，
     full-suite 质量门据此判子集产物不可见（防白洗通道）。
+
+    trigger（add-regression-failure-signal 3.1）：快照来源标注
+    ``scheduled`` | ``manual`` | ``code_fix``（含定向子集重试），缺省 None
+    不写该键（存量形状不变，读侧按 manual 解读）。非 None 时与 run_scope
+    同款在 write_result 前 stamp 进结果 dict（同一写盘口单点覆盖全部状态
+    路径）；由 maintenance_runs.run_regression 把调用方 reason 映射后传入。
     """
     log = logger or _default_logger
     # 声明窗口计入锁等待预算（code-review item 652febabc458）：run_regression
@@ -1569,6 +1576,10 @@ def run_and_write_regression(
             # write_result 不改写调用方传入的 dict（{**result, ...} 拷贝式）
             if run_scope is not None:
                 result = {**result, "run_scope": run_scope}
+            # trigger 单点 stamp（add-regression-failure-signal 3.1）：与 run_scope
+            # 同款同一写盘口；None 不写键（存量形状不变）
+            if trigger is not None:
+                result = {**result, "trigger": trigger}
             try:
                 # code-review item c567b861a566：快照写盘失败（磁盘满/权限）
                 # 与同函数 mark_running/clear_running 的吞错降级同口径——回归

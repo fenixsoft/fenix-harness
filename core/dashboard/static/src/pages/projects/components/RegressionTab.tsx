@@ -184,8 +184,35 @@ export function subsetScopeNote(snapshot: RegressionResult | null | undefined): 
     : '';
 }
 
+// ── 快照来源标签（add-regression-failure-signal 3.3）：快照顶层 trigger
+// 标注回归来源——周期回归（scheduled）/ 手动触发（manual）/ 修复链回归
+// （code_fix，定向子集重试同归 code_fix）。存量快照缺该字段不显示标签
+// （读侧把缺字段按 manual 解读，标签面不补戴防误标）。i18n 修复轮 batch-P
+// 同款口径：存 intl id，渲染处 formatMessage 解析。
+const TRIGGER_LABEL: Record<string, string> = {
+  scheduled: 'projects.regression.trigger.scheduled',
+  manual: 'projects.regression.trigger.manual',
+  code_fix: 'projects.regression.trigger.codeFix',
+};
+const TRIGGER_COLOR: Record<string, string> = {
+  scheduled: 'purple',
+  manual: 'default',
+  code_fix: 'orange',
+};
+
+/** 来源标签 intl id 单源（状态行 Tag 渲染与前端测试共用）：trigger 自有键
+ * 命中返回 id；缺字段/未知值返回空串不渲染（hasOwnProperty 自有键防御，
+ * STATUS_TAG_TEXT 同款口径）。 */
+export function triggerSourceLabel(snapshot: RegressionResult | null | undefined): string {
+  const trigger = snapshot?.trigger;
+  return trigger && Object.prototype.hasOwnProperty.call(TRIGGER_LABEL, trigger)
+    ? TRIGGER_LABEL[trigger]
+    : '';
+}
+
 /** 概览卡状态行（非运行中分支，add-regression-issues-rerun 5.2 抽为纯渲染
- * 单元，供前端测试断言「定向子集」标识）：状态 Tag + 子集快照 Tag。
+ * 单元，供前端测试断言「定向子集」标识）：状态 Tag + 子集快照 Tag + 来源
+ * 标签 Tag（trigger 缺字段不显示，add-regression-failure-signal 3.3）。
  * i18n 修复轮 batch-P：无 hooks 纯渲染单元经 getIntl() 渲染期解析
  * （utils/format.ts 先例：极端早调用由 formatMessage 回退兜底）。 */
 export function statusTagRow(snapshot: RegressionResult | null) {
@@ -194,6 +221,7 @@ export function statusTagRow(snapshot: RegressionResult | null) {
   const statusLabelId = Object.prototype.hasOwnProperty.call(STATUS_TAG_TEXT, status)
     ? STATUS_TAG_TEXT[status]
     : 'projects.regression.status.failed';
+  const triggerId = triggerSourceLabel(snapshot);
   return (
     <Space size={8}>
       {/* STATUS_TAG_COLOR 同款自有键防御（code-review item 72b68cafadf7）：status
@@ -203,6 +231,19 @@ export function statusTagRow(snapshot: RegressionResult | null) {
         {intl.formatMessage({ id: statusLabelId })}
       </Tag>
       {isSubsetSnapshot(snapshot) ? <Tag color="blue">{intl.formatMessage({ id: SUBSET_TAG_TEXT })}</Tag> : null}
+      {triggerId ? (
+        /* TRIGGER_COLOR 同款自有键防御：triggerId 非空已保证 trigger 自有键
+            命中（triggerSourceLabel 单源判定），色值查表仍走同款守卫 */
+        <Tag
+          color={
+            Object.prototype.hasOwnProperty.call(TRIGGER_COLOR, snapshot?.trigger)
+              ? TRIGGER_COLOR[snapshot?.trigger as string]
+              : 'default'
+          }
+        >
+          {intl.formatMessage({ id: triggerId })}
+        </Tag>
+      ) : null}
     </Space>
   );
 }

@@ -979,6 +979,10 @@ const zhCN = {
   'projects.regression.kind.long': '长耗时',
   'projects.regression.subsetTag': '定向子集',
   'projects.regression.subsetScopeNote': '本快照为定向子集回归结果：用例总数/通过数按子集口径（只重跑失败/错误/长耗时用例），再执行一次全量回归即恢复全量口径。',
+  // add-regression-failure-signal 3.3：快照来源标签（trigger 缺字段不显示）
+  'projects.regression.trigger.scheduled': '周期回归',
+  'projects.regression.trigger.manual': '手动触发',
+  'projects.regression.trigger.codeFix': '修复链回归',
   'projects.regression.reject.alreadyRunning': '已有回归在进行中',
   'projects.regression.reject.notConfigured': '该项目未配置全量回归（verify.yaml regression 段）',
   'projects.regression.reject.neverRun': '最近一次回归快照缺失或不可解析，请先执行一次全量回归',

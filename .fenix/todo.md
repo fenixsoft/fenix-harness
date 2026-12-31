@@ -2555,6 +2555,11 @@
 - （当日无）
 
 ### 可改进
+- **[arbiter:add-spec] 秒挂死亡 run 的 worktree spec 锁未走终态释放**
+  - 影响：所有经历 provider 瞬断秒挂的 spec 都可能在 run 死亡后留下陈锁，陈锁卡死后续派发直至同因熔断冻结，把一次可自愈的瞬断放大为人工处置事件；本次 add-spec-provenance-block 冻结即直接后果。
+  - 证据：锁 owner=impl-add-spec-provenance-block-1798705077-a1 于 08:18:15 以 429 终态失败归档（.fenix/runs/archive/impl-add-spec-provenance-block-1798705077-a1.jsonl 末行），但 08:23:16 至 08:33:11 daemon 日志（fenix-harness.log 33033-33054 行）每次 has_active_lock 均命中该锁；知识页 worktree-lock-terminal-release 规定失败类终态收尾即时释放。疑似终态释放钩子在秒挂/异常死亡（result-missing 归因路径，日志 33061 行 run_failure_attribution [result-missing]）收尾链路未触发，或释放按主 run_id 请求而锁 owner 登记为 attempt 后缀 id（-a1）致 owner 校验 no-op（locks.py 释放校验 owner 一致才 discard）。；触发 run_id=arbiter-add-spec-provenance-block-1798705991（签名 add-spec-provenance-block::redispatch_loop_detected，来源 chain-handoff:escalation-alert）
+  - 调查评估：触发信号 redispatch_loop_detected（spec=add-spec-provenance-block）：'add-spec-provenance-block' 连续失败重试 3 轮已达上限（max_retries），自动重试终止——已冻结转人工处置。Arbiter 调查判定为框架缺口——修复涉及框架代码或产品面变更，超出处置白名单，记 todo 由自进化统一立项。
+  - 建议：失败类终态收尾（含 result-missing/秒挂异常路径）按锁 owner 登记记录（含 attempt 后缀 run id）遍历释放该 run 名下全部锁；或释放调用支持按 run id 前缀（去 attempt 后缀）匹配归属。
 - **纯文本轮code-review车道两连窗命中，收敛试验承接滞留**
   - 自进化：问题成立 / 建议部分合理 / — 不需要
   - 影响：纯文本轮离群维（无工具调用的模型回复轮，轮数>100 且占比>50%）本窗 1 个 run 命中：窗口档审查 run 纯文本占比 58.4%，与上窗命中（55.3%，据上窗条目标题口径）构成 code-review 车道连续第二窗命中，按现行响应规则（同车道连续两窗命中即按 model 字段做模型对照与提示词收敛试验）触发条件本窗达成，而收敛试验承接条目已在 pending 队列滞留约 9 天，复发敞口为每窗多烧一轮演化复核注意力。

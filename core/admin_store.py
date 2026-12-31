@@ -1039,6 +1039,57 @@ class AdminStore:
                 rec["cause"] = None
         return rec
 
+    def _attach_provenance(self, rec: dict) -> dict:
+        """告警条目写入时补全 provenance 快照（add-spec-provenance-block 3.2）。
+
+        条目已携带 provenance（如 alert_lifecycle.attach_trigger 从当轮
+        STATE 状态表纯函数埋点）时尊重调用方、零重复计算；否则就地补全：
+        spec 附着条目读 STATE 条目 provenance（与 STATE 同源，读侧容错单源
+        normalize_provenance，存量条目无 provenance 按全 null 快照落盘），
+        条目缺失回落项目级 compute_provenance；非附着条目直接项目级快照。
+        纯观测量：STATE 读取 / 哈希计算的任何异常一律回落全 null 五键，
+        绝不阻断告警落库。MUST 在 _mutate（admin 存储锁）之外调用——锁内
+        禁 I/O（STATE 读取与 git 子进程都在这里）。
+        """
+        if "provenance" in rec:
+            return rec
+        try:
+            from core.spec_provenance import (
+                compute_provenance,
+                normalize_provenance,
+            )
+
+            spec_name = rec.get("spec")
+            state_entry = None
+            if isinstance(spec_name, str) and spec_name:
+                try:
+                    from core.state_machine import StateMachine
+
+                    state_entry = (
+                        StateMachine(self.project_root / ".fenix" / "STATE.md")
+                        .read_all()
+                        .get(spec_name)
+                    )
+                except Exception:  # noqa: BLE001 — STATE 读不到回落项目级
+                    state_entry = None
+                if isinstance(state_entry, dict):
+                    # STATE 条目在场：同源优先——条目带 provenance 取之，
+                    # 存量条目无 provenance 按全 null 快照落盘（不回落项目
+                    # 级计算，避免同一 SPEC 两处口径漂移）
+                    rec["provenance"] = normalize_provenance(
+                        state_entry.get("provenance")
+                    )
+                    return rec
+            # 条目缺失 / 非 spec 附着：项目级快照（同一 harness / config 事实）
+            rec["provenance"] = normalize_provenance(
+                compute_provenance(self.project_root)
+            )
+        except Exception:  # noqa: BLE001 — 纯观测量，fail-open
+            from core.spec_provenance import normalize_provenance
+
+            rec["provenance"] = normalize_provenance(None)
+        return rec
+
     def append(self, entry: dict) -> "dict | None":
         """追加一条记录，补齐 id/created/handled 等默认字段，返回落地后的记录。
 
@@ -1047,7 +1098,7 @@ class AdminStore:
         mark_handled/mark_escalated 的有效锚点，调用方可按未落地处理
         （code-review item 2570ca391771）。
         """
-        rec = self._normalize_entry(entry)
+        rec = self._attach_provenance(self._normalize_entry(entry))
 
         def fn(records: list) -> bool:
             records.append(rec)
@@ -1213,7 +1264,7 @@ class AdminStore:
         不修改 append 的全局语义：既有消费方（pm_engine / dashboard UI /
         verify_report 等直接 append 写入）行为完全不变。
         """
-        rec = self._normalize_entry(entry)
+        rec = self._attach_provenance(self._normalize_entry(entry))
         rec["status_hash"] = status_hash
         rec.setdefault("last_seen", rec["created"])
 

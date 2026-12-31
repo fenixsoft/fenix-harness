@@ -1,7 +1,7 @@
 # 主树散件盘点时钟持久化（untracked 与 tracked 注册表）
 
 <!-- knowledge: capability=stray-escalation-clock-persistence rev=2
-     sources=spec/archive/2026-10-30-evo-persist-stray-escalation-clock,spec/changes/evo-persist-stray-tracked-registry -->
+     sources=spec/archive/2026-10-30-evo-persist-stray-escalation-clock,spec/archive/2026-12-31-evo-persist-stray-tracked-registry -->
 
 主树散件盘点注册表（滞留计时与升级标记）落盘持久化，使滞留升级与告警节奏的时钟跨 daemon 重启连续——重启不再击穿一次性告警去重与升级判定。untracked 流先行落地（evo-persist-stray-escalation-clock），tracked 流于 2026-11-27 evo-persist-stray-tracked-registry 补齐同构落盘并引入同指纹 24 小时静默窗。与 [stray-untracked-escalation](stray-untracked-escalation.md) 同属一个 sweeper，本页只承载时钟存续介质与恢复语义。
 
@@ -39,4 +39,4 @@
 ## 溯源
 
 - 2026-10-30 evo-persist-stray-escalation-clock（spec/archive/2026-10-30-evo-persist-stray-escalation-clock） — 新建本页：untracked 注册表落盘持久化（escalated_signal_at 随持久化、变更即原子写、损坏 fail-open 降级、消失路径惰性清理），24h 滞留升级、体积升级与同指纹一次性告警恢复跨重启有效性；裁定 tracked 注册表维持内存态、拒绝 mtime 计时方案。
-- 2026-11-27 evo-persist-stray-tracked-registry（spec/changes/evo-persist-stray-tracked-registry） — 修改本页：推翻「tracked 注册表维持内存态/损失仅时效」裁定（两窗 14 次处置 run 约 11.8 美元、重启后 4/4 命中 69-71 秒重登记 first_seen 实证），tracked 注册表同构落盘 `.fenix/stray_tracked_registry.json` 两分区；引入同指纹 24h 滚动静默窗（alert_history 台账为告警门槛单源、escalated_at 降为审计字段、台账与计时条目分账、抑制轮数随 evidence 下发），长滞留散件复发上界收敛为每指纹每 24 小时至多一条告警。
+- 2026-11-27 evo-persist-stray-tracked-registry（spec/archive/2026-12-31-evo-persist-stray-tracked-registry） — 修改本页：推翻「tracked 注册表维持内存态/损失仅时效」裁定（两窗 14 次处置 run 约 11.8 美元、重启后 4/4 命中 69-71 秒重登记 first_seen 实证），tracked 注册表同构落盘 `.fenix/stray_tracked_registry.json` 两分区；引入同指纹 24h 滚动静默窗（alert_history 台账为告警门槛单源、escalated_at 降为审计字段、台账与计时条目分账、抑制轮数随 evidence 下发），长滞留散件复发上界收敛为每指纹每 24 小时至多一条告警。

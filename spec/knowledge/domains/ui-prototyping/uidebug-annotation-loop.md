@@ -1,7 +1,7 @@
 # 任意 URL 界面调试批注环（fenix-ui-debug）
 
-<!-- knowledge: capability=uidebug-annotation-loop rev=2
-     sources=spec/knowledge/_inbox/done/2026-11-28-uidebug-annotation-loop.md,spec/knowledge/_inbox/done/annotator-focus-guard-host-modal-focus-trap.md -->
+<!-- knowledge: capability=uidebug-annotation-loop rev=3
+     sources=spec/knowledge/_inbox/done/2026-11-28-uidebug-annotation-loop.md,spec/knowledge/_inbox/done/annotator-focus-guard-host-modal-focus-trap.md,spec/knowledge/_inbox/done/uidebug-feedback-archive-by-round.md -->
 <!-- disputed: since=2026-12-04 fps=a0563092,c3aedc78 -->
 
 fenix-ui-debug skill 把任意 http(s) URL 的活页面接入 dashboard 批注框架：目标页经 dashboard 内反向代理搬到同源注入批注器，批注复用 prototype_io 落盘回流驱动修订。全部改动落在 dashboard 与 skills 层，不引入新进程、新端口、新依赖。
@@ -50,6 +50,16 @@ fenix-ui-debug skill 把任意 http(s) URL 的活页面接入 dashboard 批注�
 - `load_feedback` 惰性给历史无 id 条目补 id 并落盘；其「missing」返回有文件缺失与无需迁移两义，判空列表须按 target.is_file()。
 - DELETE 的 query 是 parse_qs 形态（值为 list），取值须 `(query.get("id") or [""])[0]`——按标量 str 判会恒 400。
 
+### 轮次归档（注册即归档）
+
+- `feedback.json` 是面板「已提交意见」列表的唯一真相源，dashboard 每次 GET 都从磁盘读它；`--round N` 重跑注册时把 `round < N` 的历史批注迁出到同目录 `feedback.round-<r>.json`（`{"round": r, "feedback": [...]}` 形态，条目字段不变；缺 id 条目补发 id），feedback.json 只留 `round >= N`——面板列表只剩当前轮，回看历史轮次读归档文件。
+- 条目轮次取 ≥1 的 int 形态 `round` 字段，缺省/非法按 1（最旧）处理，旧版无轮次条目随历史一并归档；`before_round <= 1`（首轮）无历史可迁，不动磁盘。
+- `--archive` 不限轮次全部迁出：不带 `--url` 为归档专用模式（不探活 dashboard，`--session` 必填）；带 `--url` 则先全部归档再注册，收尾时用它归档最后一轮。
+- 归档在 dashboard 探活之前落盘（与 session.json「先落盘再验证」同序）：dashboard 不存活（退出码 3）时归档已生效；重跑按归档去重键（有 id 按 id，无 id 按规范化 JSON 全文）合并，幂等。
+- 归档先落盘再清源：归档写入抛错时源文件不受影响，重跑即可，崩溃窗口最坏是重复而非丢失；归档文件损坏/形态不可并入时与 feedback.json 同口径改名隔离 `<名>.corrupt-<stamp>.<pid>.<tid>.bak`，提示随返回 `note` 回流；源文件损坏且无可迁条目时同样隔离并带 note，不产生归档。
+- 落盘实现单源 `core.dashboard.uidebug_io.archive_feedback(proto_dir, before_round)`，复用 `_mutate_feedback` 的两级锁（flock 伴生 `.lock` + 线程锁）与裸 list / dict 形态保留、409 拒绝（dict 不含 feedback 列表）；skill 脚本只编排与输出（返回 JSON `archive` 字段：`count`/`rounds`/`files`/`remaining`/`note`）。
+- fenix-prototype（原型批注 `/proto/`）通道不受影响，仍跨轮累积。
+
 ### 入口与 session 契约（skill 侧）
 
 - 入口 URL 末段拆分约定：`http://h:3000/app/page2` → target `http://h:3000/app` + entry `page2.html`（session.json 带 entry 字段，wrapper iframe 直开入口）；`http://h:3000/` → 整站；query 不继承。单源 `core/dashboard/uidebug_io.py`（split_target_url / normalize_target 点段拒绝 / normalize_entry / write_session / load_session）。
@@ -71,11 +81,12 @@ fenix-ui-debug skill 把任意 http(s) URL 的活页面接入 dashboard 批注�
 
 - 路由面与批注三通道：core/dashboard/routes/static_routes.py（wrapper/代理/资产派发、feedback GET/POST/DELETE、守卫 `_uidebug_feedback_dir`）
 - 代理改写与上游取数单源：core/dashboard/uidebug_proxy.py（rebase 三层、fetch_upstream、SSE 短路）
-- session 与批注数据单源：core/dashboard/uidebug_io.py；落盘复用 core/dashboard/prototype_io.py（公共别名 FEEDBACK_THREAD_LOCK / isolate_corrupt_feedback）
+- session 与批注数据单源：core/dashboard/uidebug_io.py（轮次归档 = archive_feedback / _merge_archive / feedback_round / _archive_key）；落盘复用 core/dashboard/prototype_io.py（公共别名 FEEDBACK_THREAD_LOCK / isolate_corrupt_feedback）
 - skill 脚本：skills/fenix-ui-debug/scripts/uidebug_serve.py；批注器单源 skills/fenix-prototype/assets/annotator.js（焦点护栏 = 该文件内 window 捕获阶段 focusin/focusout 监听段）
-- 守卫测试：tests/test_dashboard_uidebug_routes.py（含 TestFeedbackManageApi）、tests/test_fenix_prototype.py（原型回归）、tests/test_annotator_focus_guard.py（焦点护栏：bubble/capture/early/delayed 四种 trap 形态 + 光 DOM 降级 + 非面板元素对照，Playwright/Chromium 缺失即 skip）
+- 守卫测试：tests/test_dashboard_uidebug_routes.py（含 TestFeedbackManageApi、TestArchiveFeedback、TestServeScriptArchive）、tests/test_fenix_prototype.py（原型回归）、tests/test_annotator_focus_guard.py（焦点护栏：bubble/capture/early/delayed 四种 trap 形态 + 光 DOM 降级 + 非面板元素对照，Playwright/Chromium 缺失即 skip）
 
 ## 溯源
 
 - 2026-11-28 2026-11-28-uidebug-annotation-loop（spec/knowledge/_inbox/done/2026-11-28-uidebug-annotation-loop.md） — 新建本页：fenix-ui-debug 任意 URL 界面调试批注环（反向代理同源接入与安全边界、路由面全通道 wrapper/反向代理/资产/批注落盘/批注管理、rebase 三层与 SSE 三层防钉死、批注器单文件双模式与 Shadow DOM 隔离、批注管理 API 与数据管理、入口拆分与 uidebug_serve 契约、代理页内驱动验证纪律）
 - 2026-12-14 annotator-focus-guard-host-modal-focus-trap（spec/knowledge/_inbox/done/annotator-focus-guard-host-modal-focus-trap.md） — 折叠批注器焦点护栏条款：window 捕获阶段截断 target/relatedTarget 在面板内的 focusin/focusout，宿主页 Modal/Drawer focus trap（antd 6 冒泡型、Radix 捕获型、react-focus-lock 延时复查型）打开期间批注面板照常输入；护栏边界（早注册监听、原生 dialog.showModal inert）与驱动取证纪律（hash 路由同文档导航残留、antd v6 无 .ant-modal-content、Chromium blur 不派发 focusout）同批入库
+- 2026-12-31 uidebug-feedback-archive-by-round（spec/knowledge/_inbox/done/uidebug-feedback-archive-by-round.md） — 折叠批注轮次归档条款：注册即归档（--round N 迁出 round<N 历史批注到 feedback.round-<r>.json，feedback.json 只留当前轮）、--archive 全量归档双模式（不带 --url 为归档专用模式不探活）、归档先落盘再清源与探活前落盘的幂等语义、损坏隔离 .bak 与两级锁单源实现、fenix-prototype 通道划界不受影响

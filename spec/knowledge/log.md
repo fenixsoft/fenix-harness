@@ -396,3 +396,4 @@
 ## [2026-12-31 12:42 UTC+8] fold | 2026-12-27-stray-wip-docs-batch-recurrence-playbook-reapply.md 折叠入库
 ## [2026-12-31 12:45 UTC+8] fold | magicmock-escape-attribution.md 折叠失败滞留：spec/knowledge/domains/worktree-vc/maintree-stray-wip-sweep.md: sources 指向不存在的目录: spec/changes/evo-persist-stray-tracked
 ## [2026-12-31 12:49 UTC+8] fold | regression-cmd-dual-channel-double-collection.md 折叠失败滞留：spec/knowledge/domains/worktree-vc/maintree-stray-wip-sweep.md: sources 指向不存在的目录: spec/changes/evo-persi
+## [2026-12-31 12:55 UTC+8] fold | uidebug-feedback-archive-by-round.md 折叠入库

@@ -52,8 +52,15 @@ def normalize_provenance(value) -> dict:
 
     合法 dict → 只取五键、非空字符串保留（其余形态归 null，剥离
     ``_provenance_history`` 等内部键，API / UI 消费面不见内部键）；
-    缺失 / None / 非 dict（存量条目、STATE 往返损坏）→ 全 null 五键。
+    紧凑 JSON 串形态 → 单源解析（dashboard 侧 ``_parse_state_text`` 与
+    归档清单副本等读路径不归一嵌套 dict，串形态穿透到消费点在此收口）；
+    缺失 / None / 损坏串 / 非 dict（存量条目）→ 全 null 五键。
     """
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, ValueError, RecursionError):
+            value = None
     prov = empty_provenance()
     if isinstance(value, dict):
         for key in PROVENANCE_FIELDS:

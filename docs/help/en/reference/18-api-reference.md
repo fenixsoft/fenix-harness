@@ -1,6 +1,6 @@
 # API reference
 
-> Last updated: 2026-12-21 ｜ Applies to: ≥ v0.2.31
+> Last updated: 2026-12-31 ｜ Applies to: ≥ v0.2.31
 
 This chapter is the complete HTTP API list of the Dashboard web service (127.0.0.1:8787), giving the path, method, key parameters, and response codes of every endpoint and explaining its boundary with the command-line channel; the list corresponds one to one to the actual registrations of the route mixins under `core/dashboard/routes/`. The CLI chapter covers the `/fenix-*` skills and `bin/` helper scripts, aimed at agent sessions and command-line operation. The two are different channels and have no one-to-one correspondence, except that skills such as `/fenix-approve` trigger actions internally through the API.
 
@@ -25,7 +25,7 @@ This chapter is the complete HTTP API list of the Dashboard web service (127.0.0
 | POST | `/api/project/describe` | body: project description | Generate the project description with AI |
 | GET | `/api/overview` | — | Cross-project status statistics / task progress / issues / active runs; 304 negotiation |
 | GET | `/api/specs` | `?project=` | Summary of all SPECs in a project |
-| GET | `/api/specs/<spec>` | `?project=` | Full detail of a single SPEC; 404 if it does not exist |
+| GET | `/api/specs/<spec>` | `?project=` | Full detail of a single SPEC (includes the provenance five-key block); 404 if it does not exist |
 | GET | `/api/spec-doc` | `?project=&spec=&doc=<proposal\|design\|tasks>` | Raw text of a SPEC document; `{found, content}` |
 | POST | `/api/spec-error-clear` | `?project=&spec=` | Clear the SPEC error field (written back to STATE.md atomically as empty) |
 | POST | `/api/spec-priority` | `?project=&spec=`, body `{"priority": 1-9}` | Set the priority; 400 validation / 404 |

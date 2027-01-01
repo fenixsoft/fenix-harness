@@ -2062,7 +2062,7 @@
   - 建议：人工一次性按 findings 台账 29 条 escalated 指纹在 .fenix/knowledge_audit_arbitration.json 登记仲裁决定（fingerprint/decision/decided_at/note），框架检查点自动消费后提醒即停；锚点与矛盾行按 knowledge-atlas 域锚点目录级放行规则逐页核查销账。
 
 - **复核run收尾删除分片被防线拦截重试，残留累积**
-  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：否
+  - 自进化：问题成立 / 建议合理 / ✓ 值得立项 · 处理：待处理 · 删除：是
   - 影响：自进化复核 run 收尾清理分片目录的操作被删除禁令防线拦截后反复重试：本窗 3 个复核 run（evo-1797955941/evo-1797964212/evo-1798019062）收尾自述 rm -rf 与 python shutil.rmtree 连续 2-3 次被 PreToolUse hook 拦截（主树 run 删除禁令机械防线）后才放弃留痕，每 run 空耗 2-3 轮；.fenix/evolution/ 下 .parts 分片残留目录至少 5 个加 tmp 残留约 2.6MB 持续累积。
   - 证据：三 run 收尾自述逐一度核：evo-1797955941「删除分片目录的操作连续三次被 PreToolUse hook 拦截（rm -rf、python rmtree 均被拦）——这是环境侧对 .fenix/evolution 产物区的删除保护，我不再尝试绕过」、evo-1797964212「删除操作两次被环境 hook 拦截（rm -rf 与 python shutil.rmtree 均被阻）」、evo-1798019062「分片目录删除被权限 hook 连续拦截……如实留痕于此」；ls 实测 .fenix/evolution/ 下 out-evo-1790079811.json.parts、out-evo-1790361035.json.parts、out-evo-1790363139.json.parts、out-evo-1793723033.json.parts、out-evo-1797185527.json.parts.done 与 tmp-evo-1795882707 残留，该目录合计约 2.6MB。
   - 调查评估：在自进化复核车道三个 run 的收尾段暴露，为本窗新登记形态（近 3 日既有条目无此登记）。已核实事实：三 run 自述与拦截次数逐一度核，残留目录与体量实测。根因：删除禁令（self-evolution 域入库防线）与复核 run 收尾习惯冲突——run 把「清理中间产物」当默认收尾动作，提示词未声明「.fenix 产物区删除被防线禁止、分片目录保留由框架管理」，每次都现场试错 2-3 轮才接受。防线本身按设计工作（拦住即止、run 如实留痕、主产物完整不受影响）。与存量关系：残留管理面已有 merge_parts.py 与 .parts.done 标记语义在位，残留体量小（2.6MB）但随每次复核线性累积。结论：纯提示词告知缺口，一次模板修订即消除，复发敞口为每复核 run 2-3 轮无效尝试（本窗三例、同窗三连）。

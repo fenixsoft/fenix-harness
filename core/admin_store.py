@@ -549,7 +549,7 @@ def _read_jsonl_locked(path: Path) -> list:
     """逐行解析 JSONL 全部记录（调用方须已持有该文件的排他锁）。
 
     存储原序返回（最新在末尾，不做排序——排序语义归调用方）。容错：空行
-    跳过、损坏行（JSONDecodeError/RecursionError）跳过、非 dict 行跳过；调用方负责
+    跳过、损坏行（ValueError/RecursionError）跳过、非 dict 行跳过；调用方负责
     exists 预检与 OSError/UnicodeDecodeError 兜底（与各自的读路径一致）。
 
     AdminStore.read_archive 与 DisputeAuditStore.read_all 共用的解析循环
@@ -563,7 +563,7 @@ def _read_jsonl_locked(path: Path) -> list:
                 continue
             try:
                 d = json.loads(line)
-            except (json.JSONDecodeError, RecursionError):
+            except (ValueError, RecursionError):
                 continue
             if isinstance(d, dict):
                 out.append(d)
@@ -663,9 +663,9 @@ class AdminStore:
             # 指向不存在 .corrupt-* 文件的失实日志（须列于 OSError 之前，
             # FileNotFoundError 是其子类）
             return [], False
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
-            # 非法 UTF-8 字节（磁盘损坏/外部工具误写）抛 UnicodeDecodeError
-            # （ValueError 子类，上两类均不覆盖）——同走留底取证路径
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+            # 非法 UTF-8 字节（磁盘损坏/外部工具误写）抛 UnicodeDecodeError，
+            # 超长整数字面量抛裸 ValueError（非 JSONDecodeError 子类）——同走留底取证路径
             return [], self._quarantine_corrupt(path)
         if not isinstance(data, list):
             # 非数组内容同样无法解读（读-改-写会以空为底抹掉全部历史）——
@@ -2556,7 +2556,7 @@ class AdminStore:
                 cur = 0
                 try:
                     cur = int(rec.get("retry_count") or 0)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     cur = 0
                 if cur >= max_retries:
                     continue  # 已达上限：不改动，避免无变更写回
